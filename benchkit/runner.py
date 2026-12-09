@@ -74,6 +74,7 @@ def run(cfg: Config, benchmarks: list[str] | None = None) -> Path:
             out_dir.mkdir(parents=True)
             ctx = Context(cfg, ollama, model, out_dir)
             ctx.log(f"{module.NAME}: started")
+            hw_now = hardware.info()            # this machine's hardware and free memory right now
             start = time.monotonic()
             try:
                 result = module.run(ctx)
@@ -84,7 +85,7 @@ def run(cfg: Config, benchmarks: list[str] | None = None) -> Path:
                           "error": traceback.format_exc()}
                 ctx.log(f"{module.NAME}: ERROR {e}")
             result.update(model=model, benchmark=name, title=module.NAME, run_id=run_id,
-                          minutes=round((time.monotonic() - start) / 60, 1))
+                          minutes=round((time.monotonic() - start) / 60, 1), hardware=hw_now)
             (out_dir / "result.json").write_text(json.dumps(result, indent=2))
             (out_dir / "events.log").write_text("\n".join(ctx.events) + "\n")
         try:

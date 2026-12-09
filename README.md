@@ -3,7 +3,8 @@
 Compares local LLMs on a set of benchmarks, in the same setup they run in day to day: **Ollama**
 serves the model, and an **OpenHands** agent runs in a **Docker** container and talks to it.
 
-Results: [results/report.md](results/report.md)
+Results: [results/report.md](results/report.md) (newest score per model) and one PDF per run in
+[reports/](reports/), each starting with the hardware it ran on.
 
 ## Getting started
 
@@ -110,8 +111,13 @@ Run `./bench doctor` at any time to check again (`--quick` skips loading a model
 ```
 
 Each run checks the machine first, then runs every benchmark for each model, one model at a time.
-When it's done, [results/report.md](results/report.md) has the newest score for each model and
-benchmark, plus the machine each result came from.
+When it's done you get:
+
+- **`reports/<run-id>.pdf`**: the report for this run: the machine's hardware (make and model, CPU,
+  GPU with VRAM and driver, RAM, OS), the setup (Ollama version, context, agent image), every
+  result, the free RAM and VRAM when each benchmark started, and each benchmark's details.
+- **[results/report.md](results/report.md)**: the newest score for each model and benchmark across
+  all runs, plus the machine each came from.
 
 ## Commands
 
@@ -121,7 +127,7 @@ benchmark, plus the machine each result came from.
 | `./bench setup [--rebuild]` | Pulls missing models, builds the agent image (`--rebuild` forces it), then runs doctor |
 | `./bench run [-m MODEL ...] [-b BENCH ...]` | Runs benchmarks and rebuilds the report |
 | `./bench list` | Lists the benchmarks |
-| `./bench report` | Rebuilds `results/report.md` from all runs |
+| `./bench report` | Rebuilds `results/report.md` from all runs, and makes the PDF for any run that has none (e.g. a run you stopped) |
 
 ## Settings
 
@@ -146,17 +152,20 @@ or for one run with environment variables:
    │        ├─ ctx.ollama.chat(...)          direct calls to Ollama
    │        └─ ctx.run_agent(task)           OpenHands in Docker (agent/) works in a workspace folder
    ▼
-results/runs/<run-id>/<model>/<benchmark>/   result.json, events.log, agent.log, workspace/
+results/runs/<run-id>/<model>/<benchmark>/   result.json (incl. hardware), events.log, agent.log, workspace/
+reports/<run-id>.pdf                         this run's report, hardware first
 results/report.md                            newest result per model and benchmark
 ```
 
 - **The agent** (`agent/`) is OpenHands SDK + tools, pinned to one version, talking to Ollama's
   OpenAI-compatible API. It runs as your user, sees only its workspace folder and task file, and
   reaches a host Ollama through `host.docker.internal`.
-- **Everything recorded per run:** hardware (GPU, CPU, RAM), Ollama version, context length, agent
-  image. Quality scores compare across machines; speed only compares on the same hardware.
-- **What's committed:** `results/report.md`. The raw runs in `results/runs/` (model replies,
-  agent logs, workspaces) stay on your machine.
+- **Hardware is saved with every benchmark:** each `result.json` holds the machine's make and
+  model, CPU, GPU (name, VRAM, driver), RAM, OS, and the free RAM and VRAM at the moment that
+  benchmark started. The run also records the Ollama version, context length and agent image.
+  Quality scores compare across machines; speed only compares on the same hardware.
+- **What's committed:** `reports/` (the PDFs) and `results/report.md`. The raw runs in
+  `results/runs/` (model replies, agent logs, workspaces) stay on your machine.
 
 ## Writing a benchmark
 

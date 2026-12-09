@@ -6,7 +6,7 @@
   ./bench run                 run every benchmark for every model in bench.toml
   ./bench run -b smoke -m qwen4:35b-a3b
   ./bench list                list the benchmarks
-  ./bench report              rebuild results/report.md
+  ./bench report              rebuild results/report.md, and PDFs for runs missing one
 """
 import argparse
 import sys
@@ -54,7 +54,9 @@ def cmd_run(cfg, args) -> int:
     print()
     run_dir = runner.run(cfg, args.benchmarks)
     report.build()
-    print(f"\nDone. Report: results/report.md   Raw output: {run_dir.relative_to(config.ROOT)}")
+    pdf = report.build_pdf(run_dir)
+    print(f"\nDone. Report: results/report.md and {pdf.relative_to(config.ROOT)}"
+          f"   Raw output: {run_dir.relative_to(config.ROOT)}")
     return 0
 
 
@@ -66,6 +68,8 @@ def cmd_list(cfg, args) -> int:
 
 def cmd_report(cfg, args) -> int:
     print(report.build())
+    for pdf in report.build_missing_pdfs():
+        print(f"made {pdf.relative_to(config.ROOT)}")
     return 0
 
 
@@ -81,7 +85,7 @@ def main() -> int:
     r.add_argument("-m", "--models", nargs="+", help="default: [models] in bench.toml")
     r.add_argument("-b", "--benchmarks", nargs="+", help="default: all (see ./bench list)")
     sub.add_parser("list", help="list benchmarks")
-    sub.add_parser("report", help="rebuild results/report.md")
+    sub.add_parser("report", help="rebuild results/report.md and missing PDFs")
     args = p.parse_args()
     cfg = config.load()
     return {"doctor": cmd_doctor, "setup": cmd_setup, "run": cmd_run,
