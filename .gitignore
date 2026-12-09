@@ -9,3 +9,5 @@ __pycache__/
 *.local
 # Scratch space for grading and validation
 .cache/
+# This machine's own settings (see README)
+bench.local.toml

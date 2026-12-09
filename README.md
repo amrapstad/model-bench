@@ -151,10 +151,35 @@ or for one run with environment variables:
 | `BENCH_REPEATS` | `[run] repeats` | `10` |
 | `BENCH_PROXY_PORT` | `[run] proxy_port` | `11501` |
 
+**This machine only:** settings in `bench.local.toml` (git-ignored) are merged over `bench.toml`.
+For example, to pause a systemd user service that would load another model during a run:
+
+```toml
+[run]
+pause_units = ["my-other-ai-job.timer"]      # stopped when a run starts, started again when it ends
+```
+
 **Repeats:** `[run] repeats` (default 1) applies to every benchmark; give one benchmark its own
 count with a `[benchmarks.<name>]` table, or override everything for one run with `--repeats N`.
 With `early_stop_margin` above 0, a benchmark stops once its average is stable (95% error margin
 below that many points, after at least 5 repeats).
+
+## Benchmarks
+
+| Benchmark | What it tests | How it's scored |
+|---|---|---|
+| `smoke` | That the setup works for a model: one chat answer and one tiny agent task | 50 + 50 |
+| `functions-easy` | 6 small C# functions with one clear rule set each (time formatting, scoring, name cleanup, angle wrapping, streak counting, settings parsing) | Hidden NUnit tests; see below |
+| `functions-hard` | 6 C# functions or classes with interacting rules and edge cases (cheapest path, calculator, booking merge, LRU cache, cooldown scheduler, text wrap) | Hidden NUnit tests; see below |
+
+**Small functions (`functions-easy`, `functions-hard`).** Each task is a description plus the exact
+class and method signatures. The model answers in one reply, with no agent, and its code is compiled
+and run against 11–28 hidden tests per task in the C# grader. If anything fails, it gets the compiler
+errors or the failing tests (expected vs actual) back and tries again, up to 2 more times. A task's
+score is the share of hidden tests passed at the end × 1.0 (first try), 0.75 (second) or 0.5 (third);
+the benchmark score is the average over its tasks. The tasks are written for this benchmark (not
+well-known puzzles), so they can't be answered from memory. `./bench validate` proves each task is
+fair: its reference solution passes every test, and a solution with a typical mistake fails.
 
 ## Measurements
 

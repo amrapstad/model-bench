@@ -180,7 +180,34 @@ def latest_run() -> Path | None:
     return runs[-1] if runs else None
 
 
+def _pause(units: list[str]) -> list[str]:
+    """Stops the given systemd --user units for the run (e.g. a timer that would load another model)."""
+    import subprocess
+    stopped = []
+    for unit in units:
+        active = subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode == 0
+        if active and subprocess.run(["systemctl", "--user", "stop", unit]).returncode == 0:
+            stopped.append(unit)
+            print(f"paused {unit} (it comes back on when the run ends)", flush=True)
+    return stopped
+
+
+def _resume_units(units: list[str]) -> None:
+    import subprocess
+    for unit in units:
+        subprocess.run(["systemctl", "--user", "start", unit])
+        print(f"{unit} is back on", flush=True)
+
+
 def execute(cfg: Config, run_dir: Path) -> Path:
+    paused = _pause(cfg.pause_units or [])
+    try:
+        return _execute(cfg, run_dir)
+    finally:
+        _resume_units(paused)
+
+
+def _execute(cfg: Config, run_dir: Path) -> Path:
     """Runs (or resumes) everything in run_dir/run.json; repeats that have a result.json are skipped."""
     info = json.loads((run_dir / "run.json").read_text())
     available = discover()

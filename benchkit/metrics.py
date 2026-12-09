@@ -124,6 +124,9 @@ def combine(results: list[dict]) -> dict:
     out["vram_peak_gb"] = max([v for v in pick(lambda r: (r["metrics"]["system"]["vram_used_gb"] or {}).get("max")) if v] or [0]) or None
     out["pcie_to_gpu_mbs"] = mean(pick(lambda r: (r["metrics"]["system"]["swapping"]["pcie_to_gpu_mbs"] or {}).get("avg")))
     out["reloads"] = sum(pick(lambda r: r["metrics"]["system"]["swapping"]["reloads"]))
-    out["passed_first_try"] = mean([100.0 * bool(r.get("first_try")) for r in results if "first_try" in r])
-    out["passed"] = mean([100.0 * bool(r.get("passed")) for r in results if "passed" in r])
+    # Benchmarks with several tasks report task-level rates; otherwise the repeat's own pass/fail counts.
+    out["passed_first_try"] = mean([r.get("first_try_rate", 100.0 * bool(r.get("first_try")))
+                                    for r in results if "first_try_rate" in r or "first_try" in r])
+    out["passed"] = mean([r.get("pass_rate", 100.0 * bool(r.get("passed")))
+                          for r in results if "pass_rate" in r or "passed" in r])
     return out

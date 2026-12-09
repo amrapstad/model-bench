@@ -1,14 +1,26 @@
 # Results
 
-_Updated 2026-12-09 19:43. Newest result per model and benchmark; scores are 0-100 (± is the spread over repeats). One PDF per run in [reports/](../reports/)._
+_Updated 2026-12-09 20:25. Newest result per model and benchmark; scores are 0-100 (± is the spread over repeats). One PDF per run in [reports/](../reports/)._
 
-| Model | Smoke test |
-|---|---|
-| **qwen4:35b-a3b** | 100 ±0 |
+| Model | Small functions (easy) | Small functions (hard) | Smoke test |
+|---|---|---|---|
+| **qwen4:35b-a3b** | 95.8 | 91.7 | 100 ±0 |
 
 ## Measurements
 
 Averages over the repeats of each benchmark.
+
+### Small functions (easy)
+
+| Model | Writing tok/s | Reading tok/s | Max context | Thinking | Passed 1st try | Passed | Time | CPU | GPU | RAM peak | VRAM peak | RAM→VRAM | Reloads |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qwen4:35b-a3b | 25.6 | 256.5 | 810 | 229.2 s | 83.3% | 100% | 5.7 min | 22.2% | 30.4% | 15.4 GB | 6.9 GB | 398.6 MB/s | 0 |
+
+### Small functions (hard)
+
+| Model | Writing tok/s | Reading tok/s | Max context | Thinking | Passed 1st try | Passed | Time | CPU | GPU | RAM peak | VRAM peak | RAM→VRAM | Reloads |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qwen4:35b-a3b | 25 | 295.3 | 2156 | 726.2 s | 66.7% | 100% | 16.4 min | 22.8% | 30.7% | 16 GB | 6.9 GB | 350.4 MB/s | 0 |
 
 ### Smoke test
 
@@ -19,3 +31,4 @@ Averages over the repeats of each benchmark.
 ## Machines
 
 - run 20261209-194152: LENOVO Yoga Pro 9 16IMH9: NVIDIA GeForce RTX 4070 Laptop GPU 8.0 GB; Intel(R) Core(TM) Ultra 9 185H; 62.4 GB RAM; Ollama 0.40.21, context 65536
+- run 20261209-200259: LENOVO Yoga Pro 9 16IMH9: NVIDIA GeForce RTX 4070 Laptop GPU 8.0 GB; Intel(R) Core(TM) Ultra 9 185H; 62.4 GB RAM; Ollama 0.40.21, context 65536
