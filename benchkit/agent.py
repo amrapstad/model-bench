@@ -18,8 +18,13 @@ class AgentRun:
 
 
 def container_url(ollama_url: str) -> str:
-    """The container reaches a host Ollama through host.docker.internal."""
+    """The container reaches a host service through host.docker.internal."""
     return re.sub(r"//(127\.0\.0\.1|localhost|0\.0\.0\.0)", "//host.docker.internal", ollama_url)
+
+
+def proxy_url(cfg: Config) -> str:
+    """The agent talks to the recording proxy (benchkit/proxy.py), which forwards to Ollama."""
+    return f"http://host.docker.internal:{cfg.proxy_port}/v1"
 
 
 def image_exists(image: str) -> bool:
@@ -45,7 +50,7 @@ def run_task(cfg: Config, model: str, task: str, workspace: Path, log_dir: Path)
            "--add-host", "host.docker.internal:host-gateway",
            "--user", f"{os.getuid()}:{os.getgid()}",
            "-e", f"LLM_MODEL=openai/{model}",
-           "-e", f"LLM_BASE_URL={container_url(cfg.ollama_url)}/v1",
+           "-e", f"LLM_BASE_URL={proxy_url(cfg)}",
            "-v", f"{workspace.resolve()}:/workspace",
            "-v", f"{task_dir.resolve()}:/task:ro",
            cfg.agent_image]

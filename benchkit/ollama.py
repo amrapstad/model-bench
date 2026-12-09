@@ -58,6 +58,28 @@ class Ollama:
             body["options"] = options
         return self._call("/api/chat", body)
 
+    def chat_stream(self, model: str, messages: list[dict], tools: list | None = None, **options):
+        """Native chat, streamed: yields each piece as Ollama sends it (the last has the timings)."""
+        body = {"model": model, "messages": messages, "stream": True}
+        if tools:
+            body["tools"] = tools
+        if options:
+            body["options"] = options
+        req = urllib.request.Request(self.url + "/api/chat", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=3600) as resp:
+                for line in resp:
+                    if line.strip():
+                        piece = json.loads(line)
+                        if "error" in piece:
+                            raise OllamaError(f"chat {model}: {piece['error']}")
+                        yield piece
+        except urllib.error.HTTPError as e:
+            raise OllamaError(f"/api/chat: HTTP {e.code} {e.read().decode(errors='replace')[:300]}") from e
+        except (urllib.error.URLError, OSError) as e:
+            raise OllamaError(f"can't reach Ollama at {self.url} ({e})") from e
+
     def chat_openai(self, model: str, prompt: str, max_tokens: int = 64) -> str:
         """Through the OpenAI-compatible endpoint, which is what the agent uses. It can't set the
         context length, so the model loads with the server's default: that's what doctor checks."""

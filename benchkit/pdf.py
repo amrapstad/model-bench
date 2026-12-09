@@ -9,8 +9,11 @@ MARGIN = 50
 WIDTH = PAGE_W - 2 * MARGIN
 
 
+_PLAIN = str.maketrans({"→": "->", "←": "<-", "↔": "<->", "≥": ">=", "≤": "<=", "✓": "v"})
+
+
 def _esc(text: str) -> bytes:
-    raw = str(text).encode("cp1252", errors="replace")
+    raw = str(text).translate(_PLAIN).encode("cp1252", errors="replace")
     return raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
 
@@ -101,6 +104,41 @@ class PDF:
             # A table without a header shows its first column in bold (label: value).
             draw(row, False) if has_header else self._draw_labelled(row, cols, size, row_h)
         self.space(6)
+
+    def chart(self, title: str, series: list[tuple[str, list[float], tuple]], unit: str = "",
+              height: float = 110, x_label: str = "") -> None:
+        """A small line chart. series: (label, values, rgb colour). Values share one y axis."""
+        values = [v for _, vals, _ in series for v in vals if v is not None]
+        if not values:
+            return
+        self._need(height + 40)
+        self.y -= 14
+        self._text_at(MARGIN, self.y, title, 9.5, bold=True)
+        top = self.y - 6
+        bottom = top - height
+        left, right = MARGIN + 34, MARGIN + WIDTH
+        vmax = max(values) or 1
+        vmax = vmax * 1.1
+        ops = self.pages[-1]
+        ops.append(b"0.75 G 0.6 w %.1f %.1f %.1f %.1f re S" % (left, bottom, right - left, height))
+        for frac in (0.5, 1.0):                                   # y labels
+            y = bottom + height * frac / 1.1 * 1.0
+            self._text_at(MARGIN, y - 3, f"{vmax / 1.1 * frac:.0f}{unit}", 7, grey=True)
+        self._text_at(MARGIN, bottom - 3, f"0{unit}", 7, grey=True)
+        legend_x = left
+        for label, vals, (r, g, b) in series:
+            pts = [(i, v) for i, v in enumerate(vals) if v is not None]
+            if len(pts) >= 1:
+                n = max(len(vals) - 1, 1)
+                coords = [(left + (right - left) * i / n, bottom + height * v / vmax) for i, v in pts]
+                path = b"%.1f %.1f m " % coords[0] + b" ".join(b"%.1f %.1f l" % c for c in coords[1:])
+                ops.append(b"%.2f %.2f %.2f RG 1 w " % (r, g, b) + path + b" S")
+            ops.append(b"%.2f %.2f %.2f rg %.1f %.1f 8 3 re f" % (r, g, b, legend_x, bottom - 13))
+            self._text_at(legend_x + 11, bottom - 14, label, 7.5)
+            legend_x += 14 + len(label) * 4.2 + 12
+        if x_label:
+            self._text_at(right - len(x_label) * 3.8, bottom - 14, x_label, 7.5, grey=True)
+        self.y = bottom - 24
 
     def _draw_labelled(self, cells, cols, size, row_h) -> None:
         self._need(row_h)

@@ -4,11 +4,14 @@
   ./bench doctor              check this machine (Docker, GPU, Ollama, context, models, agent image)
   ./bench setup               doctor + pull missing models + build the agent image
   ./bench run                 run every benchmark for every model in bench.toml
-  ./bench run -b smoke -m qwen4:35b-a3b
+  ./bench run -b smoke -m qwen4:35b-a3b --repeats 5
+  ./bench run --resume        continue the last run where it stopped
+  ./bench validate            check every benchmark's own reference data (no model needed)
   ./bench list                list the benchmarks
   ./bench report              rebuild results/report.md, and PDFs for runs missing one
 """
 import argparse
+import json
 import sys
 
 from benchkit import agent, config, doctor, report, runner
@@ -42,7 +45,13 @@ def cmd_setup(cfg, args) -> int:
 
 
 def cmd_run(cfg, args) -> int:
-    if args.models:
+    if args.resume:
+        run_dir = runner.latest_run()
+        if run_dir is None:
+            print("No run to resume.")
+            return 1
+        cfg.models = json.loads((run_dir / "run.json").read_text())["models"]
+    if args.models and not args.resume:
         cfg.models = args.models
     rows = doctor.check(cfg, context=True)
     if not doctor.print_rows(rows):
@@ -52,12 +61,29 @@ def cmd_run(cfg, args) -> int:
         print(f"Missing models: {', '.join(missing)}. Run ./bench setup first.")
         return 1
     print()
-    run_dir = runner.run(cfg, args.benchmarks)
+    run_dir = runner.execute(cfg, run_dir) if args.resume else runner.start(cfg, args.benchmarks, args.repeats)
     report.build()
     pdf = report.build_pdf(run_dir)
     print(f"\nDone. Report: results/report.md and {pdf.relative_to(config.ROOT)}"
           f"   Raw output: {run_dir.relative_to(config.ROOT)}")
     return 0
+
+
+def cmd_validate(cfg, args) -> int:
+    problems = 0
+    for name, module in runner.discover().items():
+        if args.benchmarks and name not in args.benchmarks:
+            continue
+        check = getattr(module, "validate", None)
+        if check is None:
+            print(f"{name:<16} (nothing to validate)")
+            continue
+        found = check(cfg)
+        problems += len(found)
+        print(f"{name:<16} " + ("ok" if not found else f"{len(found)} problem(s)"))
+        for p in found:
+            print(f"    - {p}")
+    return 1 if problems else 0
 
 
 def cmd_list(cfg, args) -> int:
@@ -84,11 +110,15 @@ def main() -> int:
     r = sub.add_parser("run", help="run benchmarks")
     r.add_argument("-m", "--models", nargs="+", help="default: [models] in bench.toml")
     r.add_argument("-b", "--benchmarks", nargs="+", help="default: all (see ./bench list)")
+    r.add_argument("--repeats", type=int, help="repeats per benchmark (default: bench.toml)")
+    r.add_argument("--resume", action="store_true", help="continue the last run")
+    v = sub.add_parser("validate", help="check the benchmarks' reference data")
+    v.add_argument("-b", "--benchmarks", nargs="+")
     sub.add_parser("list", help="list benchmarks")
     sub.add_parser("report", help="rebuild results/report.md and missing PDFs")
     args = p.parse_args()
     cfg = config.load()
-    return {"doctor": cmd_doctor, "setup": cmd_setup, "run": cmd_run,
+    return {"doctor": cmd_doctor, "setup": cmd_setup, "run": cmd_run, "validate": cmd_validate,
             "list": cmd_list, "report": cmd_report}[args.cmd](cfg, args)
 
 

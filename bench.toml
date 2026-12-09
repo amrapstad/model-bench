@@ -16,6 +16,22 @@ names = [
   "qwen3.6:35b",
 ]
 
+[run]
+# How many times each benchmark runs per model; the report shows the average and the spread.
+# Override for one benchmark below, or for one run with ./bench run --repeats N.
+repeats = 1
+# Stop a benchmark early once its average is stable (error margin below early_stop_margin
+# points, after at least 5 repeats). 0 = off: always run every repeat.
+early_stop_margin = 0
+# The recording proxy between the agent and Ollama (see README → Measurements).
+proxy_port = 11500
+# A machine busier than this before a benchmark starts gets a warning in the report.
+busy_cpu_percent = 20
+
+# Per-benchmark settings, e.g.:
+# [benchmarks.systems-hard]
+# repeats = 3
+
 [agent]
 # The OpenHands agent container (built from agent/ by `./bench setup`).
 image = "model-bench-agent:1.66.0"

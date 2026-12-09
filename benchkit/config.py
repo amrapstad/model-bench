@@ -17,11 +17,19 @@ class Config:
     models: list[str]
     agent_image: str
     agent_timeout_min: int
+    repeats: int = 1
+    early_stop_margin: float = 0
+    proxy_port: int = 11500
+    busy_cpu_percent: float = 20
+    benchmarks: dict = None             # [benchmarks.<name>] tables
+
+    def repeats_for(self, bench: str) -> int:
+        return int((self.benchmarks or {}).get(bench, {}).get("repeats", self.repeats))
 
 
 def load(path: Path = ROOT / "bench.toml") -> Config:
     data = tomllib.loads(path.read_text())
-    o, m, a = data["ollama"], data["models"], data["agent"]
+    o, m, a, r = data["ollama"], data["models"], data["agent"], data.get("run", {})
     models = os.getenv("BENCH_MODELS")
     return Config(
         ollama_url=os.getenv("OLLAMA_URL", o["url"]).rstrip("/"),
@@ -30,4 +38,9 @@ def load(path: Path = ROOT / "bench.toml") -> Config:
         models=models.split(",") if models else list(m["names"]),
         agent_image=os.getenv("BENCH_AGENT_IMAGE", a["image"]),
         agent_timeout_min=int(a.get("timeout_min", 30)),
+        repeats=int(os.getenv("BENCH_REPEATS", r.get("repeats", 1))),
+        early_stop_margin=float(r.get("early_stop_margin", 0)),
+        proxy_port=int(os.getenv("BENCH_PROXY_PORT", r.get("proxy_port", 11500))),
+        busy_cpu_percent=float(r.get("busy_cpu_percent", 20)),
+        benchmarks=data.get("benchmarks", {}),
     )

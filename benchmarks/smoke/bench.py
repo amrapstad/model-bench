@@ -13,15 +13,12 @@ from benchkit.ollama import tokens_per_second
 
 
 def run(ctx) -> dict:
-    # 1. Chat
-    reply = ctx.ollama.chat(ctx.model, [{
-        "role": "user",
-        "content": "What is 17 * 23? Reply with the number only."}])
+    # 1. Chat (a recorded direct call)
+    reply = ctx.chat([{"role": "user", "content": "What is 17 * 23? Reply with the number only."}])
     answer = reply["message"]["content"].strip()
     chat_ok = "391" in answer
     write_tps, read_tps = tokens_per_second(reply)
-    ctx.log(f"chat: {'right' if chat_ok else 'wrong'} ({answer[-40:]!r}), "
-            f"writes {write_tps} tok/s, load {reply.get('load_duration', 0) / 1e9:.1f}s")
+    ctx.log(f"chat: {'right' if chat_ok else 'wrong'} ({answer[-40:]!r}), writes {write_tps} tok/s")
 
     # 2. Agent
     run = ctx.run_agent(
@@ -33,6 +30,7 @@ def run(ctx) -> dict:
 
     score = 50 * chat_ok + 50 * agent_ok
     return {
+        "passed": chat_ok and agent_ok, "first_try": chat_ok and agent_ok, "attempts": 1,
         "score": score,
         "summary": f"chat {'ok' if chat_ok else 'wrong'}, agent {'ok' if agent_ok else 'failed'}, "
                    f"{write_tps} tok/s writing",
