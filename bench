@@ -14,7 +14,7 @@ import argparse
 import json
 import sys
 
-from benchkit import agent, config, doctor, report, runner
+from benchkit import agent, config, csharp, doctor, report, runner
 from benchkit.ollama import Ollama, OllamaError
 
 
@@ -40,6 +40,9 @@ def cmd_setup(cfg, args) -> int:
     if not agent.image_exists(cfg.agent_image) or args.rebuild:
         print(f"Building the agent image {cfg.agent_image}...", flush=True)
         agent.build_image(cfg.agent_image)
+    if not csharp.image_exists() or args.rebuild:
+        print(f"Building the C# grader image {csharp.IMAGE}...", flush=True)
+        csharp.build_image()
     print()
     return cmd_doctor(cfg, args)
 

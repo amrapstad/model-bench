@@ -2,7 +2,7 @@
 import shutil
 import sys
 
-from . import agent, hardware
+from . import agent, csharp, hardware
 from .config import ROOT, Config
 from .ollama import Ollama, OllamaError
 
@@ -60,6 +60,10 @@ def check(cfg: Config, context: bool = True) -> list[tuple[str, str, str]]:
         add(OK if agent.image_exists(cfg.agent_image) else WARN, "Agent image",
             cfg.agent_image + ("" if agent.image_exists(cfg.agent_image)
                                else " not built (./bench setup builds it)"))
+
+    if ok:
+        add(OK if csharp.image_exists() else WARN, "C# grader",
+            csharp.IMAGE + ("" if csharp.image_exists() else " not built (./bench setup builds it)"))
 
     if context:
         ready = [m for m in cfg.models if m in installed]

@@ -107,8 +107,13 @@ Run `./bench doctor` at any time to check again (`--quick` skips loading a model
 ./bench run                                   # every benchmark, every model in bench.toml
 ./bench run -m qwen4:35b-a3b                  # one model
 ./bench run -b smoke                          # one benchmark
+./bench run --repeats 5                       # each benchmark 5 times (default: bench.toml)
+./bench run --resume                          # continue the last run where it stopped
 ./bench list                                  # what benchmarks there are
 ```
+
+Long runs can be stopped at any time (Ctrl+C, reboot): every finished repeat is saved, and
+`--resume` picks up from the next one. The run prints its progress and the time left.
 
 Each run checks the machine first, then runs every benchmark for each model, one model at a time.
 When it's done you get:
@@ -124,8 +129,10 @@ When it's done you get:
 | Command | What it does |
 |---|---|
 | `./bench doctor [--quick]` | Checks Python, Docker, GPU, disk, Ollama (reachable, version, context length), models, agent image |
-| `./bench setup [--rebuild]` | Pulls missing models, builds the agent image (`--rebuild` forces it), then runs doctor |
-| `./bench run [-m MODEL ...] [-b BENCH ...]` | Runs benchmarks and rebuilds the report |
+| `./bench setup [--rebuild]` | Pulls missing models, builds the agent and C# grader images (`--rebuild` forces it), then runs doctor |
+| `./bench run [-m MODEL ...] [-b BENCH ...] [--repeats N]` | Runs benchmarks and builds the reports |
+| `./bench run --resume` | Continues the last run, skipping finished repeats |
+| `./bench validate [-b BENCH ...]` | Checks each benchmark's own reference data (reference solutions pass, wrong ones fail); needs no model |
 | `./bench list` | Lists the benchmarks |
 | `./bench report` | Rebuilds `results/report.md` from all runs, and makes the PDF for any run that has none (e.g. a run you stopped) |
 
@@ -141,6 +148,40 @@ or for one run with environment variables:
 | `BENCH_MODELS` | `[models] names` | `qwen4:35b-a3b,qwen3.6:35b` |
 | `BENCH_CONTEXT` | `[ollama] context` | `32768` (results won't compare with 64K ones) |
 | `BENCH_AGENT_IMAGE` | `[agent] image` | `model-bench-agent:dev` |
+| `BENCH_REPEATS` | `[run] repeats` | `10` |
+| `BENCH_PROXY_PORT` | `[run] proxy_port` | `11501` |
+
+**Repeats:** `[run] repeats` (default 1) applies to every benchmark; give one benchmark its own
+count with a `[benchmarks.<name>]` table, or override everything for one run with `--repeats N`.
+With `early_stop_margin` above 0, a benchmark stops once its average is stable (95% error margin
+below that many points, after at least 5 repeats).
+
+## Measurements
+
+Every benchmark records the same measurements, for every model:
+
+| Measurement | How |
+|---|---|
+| Writing speed (tok/s) | Ollama's own timings for each call: tokens written ÷ time spent writing |
+| Reading speed, first token | Prompt tokens ÷ time to read them; seconds until the first token |
+| Context size | Prompt tokens of every call: max, average, growth per call. A call within 2% of the limit is flagged as possibly cut off |
+| Fail rate, time to succeed | Per task: passed, first try or after retries, attempts, minutes; plus errors, empty replies, broken tool calls, replies that hit the token limit |
+| Thinking | Time from the first thinking token to the first answer token, and the share of tokens spent thinking |
+| CPU / GPU / RAM | Sampled every second: CPU %, RAM, the model process's memory, GPU %, VRAM, power, temperature |
+| RAM ↔ VRAM swapping | How the model is split between VRAM and RAM, PCIe traffic between them (MB/s), model reloads, and disk swap (a run that swapped to disk is marked unreliable) |
+
+How they're collected:
+
+- **Agent calls** go through a small **recording proxy** (`benchkit/proxy.py`, port 11500) that
+  forwards to Ollama, streams the reply to timestamp thinking and answering, and reads Ollama's
+  exact timings. The agent gets the reply exactly as it asked for it.
+- **Direct calls** (`ctx.chat`) stream from Ollama's own API, with the same recording.
+- **A sampler** (`benchkit/sampler.py`) reads `/proc` and `nvidia-smi dmon` once a second.
+- **Fair start:** before each model, every loaded model is unloaded and the model gets one warm-up
+  call, so loading time doesn't count against the first task (it's reported separately). Before
+  each repeat, a short sample checks that the machine isn't busy; if it is, the report says so.
+
+Linux with an NVIDIA GPU gets every measurement. Elsewhere, what can't be read shows as "not available".
 
 ## How it works
 
@@ -152,13 +193,17 @@ or for one run with environment variables:
    │        ├─ ctx.ollama.chat(...)          direct calls to Ollama
    │        └─ ctx.run_agent(task)           OpenHands in Docker (agent/) works in a workspace folder
    ▼
-results/runs/<run-id>/<model>/<benchmark>/   result.json (incl. hardware), events.log, agent.log, workspace/
+results/runs/<run-id>/<model>/<benchmark>/   summary.json (average over repeats)
+   r001/, r002/, ...                         result.json (score, measurements, hardware), calls.jsonl,
+                                             system.jsonl, events.log, agent.log, workspace/
 reports/<run-id>.pdf                         this run's report, hardware first
 results/report.md                            newest result per model and benchmark
 ```
 
 - **The agent** (`agent/`) is OpenHands SDK + tools, pinned to one version, talking to Ollama's
-  OpenAI-compatible API. It runs as your user, sees only its workspace folder and task file, and
+  OpenAI-compatible API through the recording proxy.
+- **The C# grader** (`grader/`) compiles code and runs NUnit tests in a pinned .NET 8 container
+  with no network; `benchkit/csharp.py` returns the compile errors and each test's result. It runs as your user, sees only its workspace folder and task file, and
   reaches a host Ollama through `host.docker.internal`.
 - **Hardware is saved with every benchmark:** each `result.json` holds the machine's make and
   model, CPU, GPU (name, VRAM, driver), RAM, OS, and the free RAM and VRAM at the moment that
@@ -177,7 +222,12 @@ DESCRIPTION = "One line: what it measures."
 
 def run(ctx) -> dict:
     ...
-    return {"score": 0-100, "summary": "one line for the report", "details": {...}}
+    return {"score": 0-100, "summary": "one line for the report", "details": {...},
+            # optional, for the fail-rate measurements:
+            "passed": True, "first_try": True, "attempts": 1}
+
+def validate(cfg) -> list[str]:      # optional: problems in the benchmark's own reference data
+    return []
 ```
 
 What `ctx` gives you:
@@ -185,9 +235,11 @@ What `ctx` gives you:
 | | |
 |---|---|
 | `ctx.model` | the model being tested, e.g. `qwen4:35b-a3b` |
-| `ctx.ollama.chat(model, messages, **options)` | native Ollama chat; the reply includes timing fields (`benchkit.ollama.tokens_per_second(reply)`) |
+| `ctx.chat(messages, tools=None, **options)` | a recorded direct call; returns Ollama's reply (`reply["message"]["content"]`, `["thinking"]`, `["tool_calls"]`) with its timing fields |
+| `benchkit.csharp.grade(code, tests, work_dir)` | compiles C# and runs NUnit tests; `.all_passed`, `.passed`/`.total`, `.feedback()` for a retry prompt |
 | `ctx.run_agent(task, workspace="workspace")` | runs the OpenHands agent on `task` in `ctx.out_dir/<workspace>`; put starting files there first. Returns exit code, seconds and the agent's log |
-| `ctx.out_dir` | this benchmark's folder for this model: save anything you want to keep |
+| `ctx.out_dir` | this repeat's folder: save anything you want to keep |
+| `ctx.repeat` | which repeat this is (1, 2, ...) |
 | `ctx.log(msg)` | prints a progress line and saves it to `events.log` |
 | `ctx.cfg` | the settings from `bench.toml` |
 

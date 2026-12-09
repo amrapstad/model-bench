@@ -7,3 +7,5 @@ __pycache__/
 # Local settings and secrets
 .env
 *.local
+# Scratch space for grading and validation
+.cache/
