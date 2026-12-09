@@ -1,0 +1,9 @@
+# Benchmark output (per-run folders get large)
+results/runs/
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Local settings and secrets
+.env
+*.local
