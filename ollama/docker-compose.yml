@@ -1,0 +1,35 @@
+# Optional: Ollama in Docker, for a Linux machine where you don't want to install it.
+# Needs Docker Engine + the NVIDIA Container Toolkit (Docker Desktop on Linux and macOS can't
+# pass the GPU through; install Ollama on the host there instead).
+#
+#   docker compose -f ollama/docker-compose.yml up -d
+#   OLLAMA_URL=http://127.0.0.1:11435 ./bench doctor
+#
+# It listens on 11435 so it never clashes with a host Ollama on 11434.
+# OLLAMA_MODELS_DIR reuses models you already have (e.g. ~/.ollama/models) instead of downloading.
+services:
+  ollama:
+    image: ollama/ollama:0.40.21
+    container_name: model-bench-ollama
+    ports:
+      - "127.0.0.1:11435:11434"
+    environment:
+      # Same settings as ollama/host-override.conf
+      OLLAMA_CONTEXT_LENGTH: "65536"
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q8_0"
+      OLLAMA_KEEP_ALIVE: "30m"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ${OLLAMA_MODELS_DIR:-model-bench-models}:/root/.ollama/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  model-bench-models:

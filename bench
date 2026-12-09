@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""model-bench command line. See README.md.
+
+  ./bench doctor              check this machine (Docker, GPU, Ollama, context, models, agent image)
+  ./bench setup               doctor + pull missing models + build the agent image
+  ./bench run                 run every benchmark for every model in bench.toml
+  ./bench run -b smoke -m qwen4:35b-a3b
+  ./bench list                list the benchmarks
+  ./bench report              rebuild results/report.md
+"""
+import argparse
+import sys
+
+from benchkit import agent, config, doctor, report, runner
+from benchkit.ollama import Ollama, OllamaError
+
+
+def cmd_doctor(cfg, args) -> int:
+    return 0 if doctor.print_rows(doctor.check(cfg, context=not args.quick)) else 1
+
+
+def cmd_setup(cfg, args) -> int:
+    ollama = Ollama(cfg.ollama_url)
+    try:
+        installed = ollama.installed()
+    except OllamaError as e:
+        print(f"Ollama: {e}\nStart Ollama first (README → Getting started).")
+        return 1
+    for model in cfg.models:
+        if model not in installed:
+            print(f"Pulling {model} (this can take a while)...", flush=True)
+            ollama.pull(model)
+    ok, detail = agent.docker_ok()
+    if not ok:
+        print(f"Docker: {detail}")
+        return 1
+    if not agent.image_exists(cfg.agent_image) or args.rebuild:
+        print(f"Building the agent image {cfg.agent_image}...", flush=True)
+        agent.build_image(cfg.agent_image)
+    print()
+    return cmd_doctor(cfg, args)
+
+
+def cmd_run(cfg, args) -> int:
+    if args.models:
+        cfg.models = args.models
+    rows = doctor.check(cfg, context=True)
+    if not doctor.print_rows(rows):
+        return 1
+    missing = [m for m in cfg.models if m not in Ollama(cfg.ollama_url).installed()]
+    if missing:
+        print(f"Missing models: {', '.join(missing)}. Run ./bench setup first.")
+        return 1
+    print()
+    run_dir = runner.run(cfg, args.benchmarks)
+    report.build()
+    print(f"\nDone. Report: results/report.md   Raw output: {run_dir.relative_to(config.ROOT)}")
+    return 0
+
+
+def cmd_list(cfg, args) -> int:
+    for name, module in runner.discover().items():
+        print(f"{name:<16} {module.NAME}: {module.DESCRIPTION}")
+    return 0
+
+
+def cmd_report(cfg, args) -> int:
+    print(report.build())
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("doctor", help="check this machine")
+    d.add_argument("--quick", action="store_true", help="skip the context check (doesn't load a model)")
+    s = sub.add_parser("setup", help="pull models, build the agent image, then check")
+    s.add_argument("--rebuild", action="store_true", help="rebuild the agent image")
+    s.add_argument("--quick", action="store_true", help="skip the context check")
+    r = sub.add_parser("run", help="run benchmarks")
+    r.add_argument("-m", "--models", nargs="+", help="default: [models] in bench.toml")
+    r.add_argument("-b", "--benchmarks", nargs="+", help="default: all (see ./bench list)")
+    sub.add_parser("list", help="list benchmarks")
+    sub.add_parser("report", help="rebuild results/report.md")
+    args = p.parse_args()
+    cfg = config.load()
+    return {"doctor": cmd_doctor, "setup": cmd_setup, "run": cmd_run,
+            "list": cmd_list, "report": cmd_report}[args.cmd](cfg, args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

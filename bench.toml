@@ -1,0 +1,23 @@
+# model-bench settings. Every machine uses the same values so results compare fairly.
+# Override any of them for one run with environment variables (see README).
+
+[ollama]
+# Where Ollama listens. Default: the host install. The Docker option in ollama/ uses port 11435.
+url = "http://127.0.0.1:11434"
+# Context length every model must run with. Checked before each run (./bench doctor).
+context = 65536
+# Ollama version the results were made with. A different version only gives a warning.
+version = "0.40.21"
+
+[models]
+# Models to compare. `./bench setup` pulls the ones that are missing.
+names = [
+  "qwen4:35b-a3b",
+  "qwen3.6:35b",
+]
+
+[agent]
+# The OpenHands agent container (built from agent/ by `./bench setup`).
+image = "model-bench-agent:1.66.0"
+# Minutes one agent task may take before it is stopped.
+timeout_min = 30

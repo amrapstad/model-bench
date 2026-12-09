@@ -1,35 +1,197 @@
 # model-bench
 
-Compares local LLMs on a set of benchmarks, using the same setup the models run in day to day:
-**Ollama** serves the model on the host, and an **OpenHands** agent runs in a **Docker** container
-and talks to it.
+Compares local LLMs on a set of benchmarks, in the same setup they run in day to day: **Ollama**
+serves the model, and an **OpenHands** agent runs in a **Docker** container and talks to it.
 
-> Work in progress: the benchmarks themselves are still to be added.
+Results: [results/report.md](results/report.md)
 
-## Setup
+## Getting started
 
-| Part | What | Where |
+### 1. What you need
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| Python 3.11+ | ✓ | ✓ | inside WSL2 |
+| Docker | Docker Engine or Docker Desktop | Docker Desktop | Docker Desktop (WSL2 backend) |
+| Ollama | [install](https://ollama.com/download) on the host, or the Docker option below | the Mac app | the Windows app |
+| GPU | NVIDIA + driver (`nvidia-smi` works) | Apple Silicon (used by Ollama) | NVIDIA + driver |
+
+- **Memory:** a model needs roughly its file size in RAM + VRAM together. The default models are
+  22 GB and 36 GB, so 48 GB+ RAM is comfortable with an 8 GB GPU.
+- **Disk:** 20–40 GB per model.
+- **No extra Python packages:** the tool uses the standard library only.
+
+On **Windows**, run everything from a WSL2 terminal (Ubuntu): clone the repo there, not under `/mnt/c`.
+
+### 2. Clone
+
+```bash
+git clone https://github.com/amrapstad/model-bench.git
+cd model-bench
+```
+
+### 3. Set Ollama to the benchmark settings
+
+Every machine must use the same context length, or the scores don't compare.
+`./bench doctor` checks it and stops if it's wrong.
+
+| Setting | Value | Why |
 |---|---|---|
-| Model server | Ollama (systemd service on the host), OpenAI-compatible API at `http://127.0.0.1:11434/v1` | [`setup/ollama-override.conf`](setup/ollama-override.conf) |
-| Agent | OpenHands SDK + tools in a Docker container; only the task's workspace is mounted in | [`setup/openhands.Dockerfile`](setup/openhands.Dockerfile) |
+| `OLLAMA_CONTEXT_LENGTH` | `65536` | Agent tasks need long prompts; shorter contexts silently cut them |
+| `OLLAMA_FLASH_ATTENTION` | `1` | Less memory for the context |
+| `OLLAMA_KV_CACHE_TYPE` | `q8_0` | Halves the context's memory with no measurable quality loss |
+| `OLLAMA_MAX_LOADED_MODELS` | `1` | One model at a time, so each gets all the memory |
+| `OLLAMA_KEEP_ALIVE` | `30m` | Stays loaded between tests |
 
-Current Ollama settings (`/etc/systemd/system/ollama.service.d/override.conf`):
+**Linux (host install, systemd):** copy the settings file and restart Ollama:
 
-- 64K context (`OLLAMA_CONTEXT_LENGTH=65536`), the same for every model so results compare fairly
-- flash attention, `q8_0` KV cache
-- one model loaded at a time, kept loaded for 30 minutes
-
-### Requirements
-
-- Linux with an NVIDIA GPU (tested: RTX 4070 Laptop, 8 GB) and enough RAM for MoE models that spill
-  out of the GPU
-- Ollama, Docker
-- The models you want to compare: `ollama pull <model>`
-
-## Layout
-
-```
-setup/      how the model server and the agent container are configured
+```bash
+sudo mkdir -p /etc/systemd/system/ollama.service.d
+sudo cp ollama/host-override.conf /etc/systemd/system/ollama.service.d/override.conf
+sudo systemctl daemon-reload && sudo systemctl restart ollama
 ```
 
-Planned: `benchmarks/` (one folder per benchmark), `results/` (reports; per-run output is ignored).
+**macOS:** set each value with `launchctl`, then quit and reopen the Ollama app:
+
+```bash
+launchctl setenv OLLAMA_CONTEXT_LENGTH 65536
+launchctl setenv OLLAMA_FLASH_ATTENTION 1
+launchctl setenv OLLAMA_KV_CACHE_TYPE q8_0
+launchctl setenv OLLAMA_MAX_LOADED_MODELS 1
+launchctl setenv OLLAMA_KEEP_ALIVE 30m
+```
+
+**Windows:** add the five values under *Settings → System → About → Advanced system settings →
+Environment Variables* (user variables), then quit Ollama from the tray and start it again.
+
+**Or Ollama in Docker (Linux only):** needs Docker Engine and the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html);
+Docker Desktop can't pass an NVIDIA GPU through. The settings are already in the compose file:
+
+```bash
+docker compose -f ollama/docker-compose.yml up -d
+export OLLAMA_URL=http://127.0.0.1:11435      # it listens on 11435; use this in every shell
+# Reuse models you already downloaded instead of pulling them again:
+# OLLAMA_MODELS_DIR=$HOME/.ollama/models docker compose -f ollama/docker-compose.yml up -d
+```
+
+### 4. Set up and check
+
+```bash
+./bench setup
+```
+
+This pulls the models in `bench.toml` that are missing, builds the agent image, and runs the checks.
+The first time takes a while (model downloads). It ends with a list like this:
+
+```
+[  ok  ] Python       3.15.2
+[  ok  ] Docker       Docker 29.9.3
+[  ok  ] GPU          NVIDIA GeForce RTX 4070 Laptop GPU 8.0 GB; Intel(R) Core(TM) Ultra 9 185H; 62.4 GB RAM
+[  ok  ] Disk         759 GB free
+[  ok  ] Ollama       0.40.21 at http://127.0.0.1:11434
+[  ok  ] Models       2 ready: qwen4:35b-a3b, qwen3.6:35b
+[  ok  ] Agent image  model-bench-agent:1.66.0
+[  ok  ] Context      65536 tokens (tested with qwen4:35b-a3b)
+
+Ready.
+```
+
+Fix any `FAIL` line before running; `warn` lines are allowed but worth reading.
+Run `./bench doctor` at any time to check again (`--quick` skips loading a model).
+
+### 5. Run
+
+```bash
+./bench run                                   # every benchmark, every model in bench.toml
+./bench run -m qwen4:35b-a3b                  # one model
+./bench run -b smoke                          # one benchmark
+./bench list                                  # what benchmarks there are
+```
+
+Each run checks the machine first, then runs every benchmark for each model, one model at a time.
+When it's done, [results/report.md](results/report.md) has the newest score for each model and
+benchmark, plus the machine each result came from.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `./bench doctor [--quick]` | Checks Python, Docker, GPU, disk, Ollama (reachable, version, context length), models, agent image |
+| `./bench setup [--rebuild]` | Pulls missing models, builds the agent image (`--rebuild` forces it), then runs doctor |
+| `./bench run [-m MODEL ...] [-b BENCH ...]` | Runs benchmarks and rebuilds the report |
+| `./bench list` | Lists the benchmarks |
+| `./bench report` | Rebuilds `results/report.md` from all runs |
+
+## Settings
+
+`bench.toml` holds the shared settings: Ollama address, required context length, the Ollama version
+results were made with, the models to compare, and the agent image. Change them there for everyone,
+or for one run with environment variables:
+
+| Variable | Overrides | Example |
+|---|---|---|
+| `OLLAMA_URL` | `[ollama] url` | `http://127.0.0.1:11435` |
+| `BENCH_MODELS` | `[models] names` | `qwen4:35b-a3b,qwen3.6:35b` |
+| `BENCH_CONTEXT` | `[ollama] context` | `32768` (results won't compare with 64K ones) |
+| `BENCH_AGENT_IMAGE` | `[agent] image` | `model-bench-agent:dev` |
+
+## How it works
+
+```
+./bench run
+   │  checks the machine (benchkit/doctor.py)
+   │  for each model, for each benchmark (benchkit/runner.py):
+   │     benchmarks/<name>/bench.py  run(ctx)
+   │        ├─ ctx.ollama.chat(...)          direct calls to Ollama
+   │        └─ ctx.run_agent(task)           OpenHands in Docker (agent/) works in a workspace folder
+   ▼
+results/runs/<run-id>/<model>/<benchmark>/   result.json, events.log, agent.log, workspace/
+results/report.md                            newest result per model and benchmark
+```
+
+- **The agent** (`agent/`) is OpenHands SDK + tools, pinned to one version, talking to Ollama's
+  OpenAI-compatible API. It runs as your user, sees only its workspace folder and task file, and
+  reaches a host Ollama through `host.docker.internal`.
+- **Everything recorded per run:** hardware (GPU, CPU, RAM), Ollama version, context length, agent
+  image. Quality scores compare across machines; speed only compares on the same hardware.
+- **What's committed:** `results/report.md`. The raw runs in `results/runs/` (model replies,
+  agent logs, workspaces) stay on your machine.
+
+## Writing a benchmark
+
+Copy `benchmarks/smoke/` to `benchmarks/<name>/` and edit `bench.py`. It needs:
+
+```python
+NAME = "Short title"
+DESCRIPTION = "One line: what it measures."
+
+def run(ctx) -> dict:
+    ...
+    return {"score": 0-100, "summary": "one line for the report", "details": {...}}
+```
+
+What `ctx` gives you:
+
+| | |
+|---|---|
+| `ctx.model` | the model being tested, e.g. `qwen4:35b-a3b` |
+| `ctx.ollama.chat(model, messages, **options)` | native Ollama chat; the reply includes timing fields (`benchkit.ollama.tokens_per_second(reply)`) |
+| `ctx.run_agent(task, workspace="workspace")` | runs the OpenHands agent on `task` in `ctx.out_dir/<workspace>`; put starting files there first. Returns exit code, seconds and the agent's log |
+| `ctx.out_dir` | this benchmark's folder for this model: save anything you want to keep |
+| `ctx.log(msg)` | prints a progress line and saves it to `events.log` |
+| `ctx.cfg` | the settings from `bench.toml` |
+
+Raise an exception if the benchmark itself breaks: it's recorded as an error, not as a score of 0.
+Keep test data inside the benchmark's folder so a fresh clone has everything.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Ollama: can't reach Ollama at ...` | Start Ollama, or set `OLLAMA_URL` to where it runs |
+| `Context: ... loaded with 32768, bench.toml wants 65536` | Ollama isn't using the settings from step 3; set them and restart Ollama |
+| Agent can't reach Ollama (connection errors in `agent.log`) | Ollama must listen where Docker can reach it. A host Ollama on Linux listens on 127.0.0.1 by default; with Docker Engine (not Desktop), set `OLLAMA_HOST=0.0.0.0` for Ollama |
+| `mounts denied` from Docker Desktop | Keep the repo inside your home folder: Docker Desktop shares only that by default |
+| A big model is very slow or won't load | It doesn't fit in RAM + VRAM; doctor warns about this. Close other programs or pick a smaller model |
+| Windows: `os.getuid` error | Run from WSL2, not from PowerShell |
