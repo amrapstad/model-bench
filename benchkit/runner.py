@@ -79,10 +79,11 @@ class Context:
                             "thinking": "".join(thinking), "tool_calls": calls}
         return reply
 
-    def run_agent(self, task: str, workspace: str = "workspace") -> agent.AgentRun:
+    def run_agent(self, task: str, workspace: str = "workspace", log_dir: Path | None = None) -> agent.AgentRun:
         """Runs the OpenHands agent on `task` in out_dir/<workspace>. Put starting files there first.
-        Its model calls go through the recording proxy."""
-        return agent.run_task(self.cfg, self.model, task, self.out_dir / workspace, self.out_dir)
+        Its model calls go through the recording proxy. The task and agent.log go to log_dir
+        (default: out_dir)."""
+        return agent.run_task(self.cfg, self.model, task, self.out_dir / workspace, log_dir or self.out_dir)
 
 
 def discover() -> dict[str, object]:

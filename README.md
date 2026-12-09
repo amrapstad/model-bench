@@ -171,6 +171,7 @@ below that many points, after at least 5 repeats).
 | `smoke` | That the setup works for a model: one chat answer and one tiny agent task | 50 + 50 |
 | `functions-easy` | 6 small C# functions with one clear rule set each (time formatting, scoring, name cleanup, angle wrapping, streak counting, settings parsing) | Hidden NUnit tests; see below |
 | `functions-hard` | 6 C# functions or classes with interacting rules and edge cases (cheapest path, calculator, booking merge, LRU cache, cooldown scheduler, text wrap) | Hidden NUnit tests; see below |
+| `instructions` | Doing exactly what it's told: rule prompts, spec reading, detail-heavy code, agent limits | Parts A–D, weighted; see below |
 
 **Small functions (`functions-easy`, `functions-hard`).** Each task is a description plus the exact
 class and method signatures. The model answers in one reply, with no agent, and its code is compiled
@@ -180,6 +181,16 @@ score is the share of hidden tests passed at the end × 1.0 (first try), 0.75 (s
 the benchmark score is the average over its tasks. The tasks are written for this benchmark (not
 well-known puzzles), so they can't be answered from memory. `./bench validate` proves each task is
 fair: its reference solution passes every test, and a solution with a typical mistake fails.
+
+**Instructions (`instructions`).** Everything is graded by code, never by another AI, so scores don't
+drift and don't favour models that write like the judge.
+
+| Part | Weight | What | How it's checked |
+|---|---|---|---|
+| A | 30% | 20 prompts with 1–5 rules each: exact JSON keys, list counts, word limits, banned words, heading order, a system prompt that outranks the user, a rule that must hold over 4 turns, a later rule replacing an earlier one | Each rule is a small check (`checks.py`); score = share of rules kept |
+| B | 30% | 6 game specs with numbered sentences: classify 10 statements each as required / forbidden / not mentioned (with near misses like "exactly 25 kg" vs "more than 25 kg"), find the 1–3 planted contradictions or gaps by sentence number, and pick the clarifying questions worth asking | Per spec: 50% statements, 30% problems found (false alarms subtract), 20% questions (overlap with the right set) |
+| C | 25% | 4 C# tasks where the difficulty is in the wording: input in centimeters, banker's rounding, the order rules apply in, an exception buried mid-paragraph | Like the small functions: hidden tests, each named after one requirement, 2 repair rounds |
+| D | 15% | 3 easy agent jobs with limits: change only one file, create a file at an exact path with doc comments, write notes in an exact format, don't touch the tests | 40% job done (hidden tests) + 60% limits kept (workspace compared before and after), −10% per retry |
 
 ## Measurements
 

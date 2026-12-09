@@ -58,12 +58,23 @@ def build_image() -> None:
     subprocess.run(["docker", "build", "-t", IMAGE, str(ROOT / "grader")], check=True)
 
 
-def _put(files: dict[str, str] | Path | None, dest: Path) -> None:
+def _put(files, dest: Path) -> None:
+    """files: {name: source}, a folder (only its .cs files are taken, keeping subfolders), or a
+    list of those."""
     dest.mkdir(parents=True, exist_ok=True)
     if files is None:
         return
+    if isinstance(files, list):
+        for part in files:
+            _put(part, dest)
+        return
     if isinstance(files, Path):
-        shutil.copytree(files, dest, dirs_exist_ok=True)
+        for src in files.rglob("*.cs"):
+            if any(p in ("bin", "obj") or p.startswith(".") for p in src.relative_to(files).parts):
+                continue
+            target = dest / src.relative_to(files)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, target)
         return
     for name, text in files.items():
         (dest / name).parent.mkdir(parents=True, exist_ok=True)
