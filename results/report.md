@@ -1,11 +1,11 @@
 # Results
 
-_Updated 2026-12-09 21:34. Newest result per model and benchmark; scores are 0-100 (± is the spread over repeats). One PDF per run in [reports/](../reports/)._
+_Updated 2026-12-10 05:16. Newest result per model and benchmark; scores are 0-100 (± is the spread over repeats). One PDF per run in [reports/](../reports/)._
 
-| Model | Small functions (easy) | Small functions (hard) | Instructions | Smoke test |
-|---|---|---|---|---|
-| **qwen3.6:35b** | – | – | 98.2 | – |
-| **qwen4:35b-a3b** | 95.8 | 91.7 | – | 100 ±0 |
+| Model | Small functions (easy) | Small functions (hard) | Instructions | Smoke test | Large systems (easy) | Large systems (hard) |
+|---|---|---|---|---|---|---|
+| **qwen3.6:35b** | – | – | 98.2 | – | 62.5 | 39 |
+| **qwen4:35b-a3b** | 95.8 | 91.7 | – | 100 ±0 | – | – |
 
 ## Measurements
 
@@ -35,8 +35,21 @@ Averages over the repeats of each benchmark.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | qwen4:35b-a3b | 23.5 | 4312.1 | 6433 | 2.2 s | 100% | 100% | 0.4 min | 17.8% | 40.9% | 12.8 GB | 7.1 GB | 3133.7 MB/s | 2 |
 
+### Large systems (easy)
+
+| Model | Writing tok/s | Reading tok/s | Max context | Thinking | Passed 1st try | Passed | Time | CPU | GPU | RAM peak | VRAM peak | RAM→VRAM | Reloads |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qwen3.6:35b | 29.8 | 2876.9 | 41323 | 2887 s | 0% | 0% | 86 min | 22.2% | 33.7% | 19.5 GB | 7.1 GB | 964.8 MB/s | 0 |
+
+### Large systems (hard)
+
+| Model | Writing tok/s | Reading tok/s | Max context | Thinking | Passed 1st try | Passed | Time | CPU | GPU | RAM peak | VRAM peak | RAM→VRAM | Reloads |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qwen3.6:35b | 34.3 | 2829.1 | 65405 | 15483.2 s | 0% | 0% | 352.2 min | 20.6% | 45.4% | 22.4 GB | 7.1 GB | 1662.2 MB/s | 0 |
+
 ## Machines
 
 - run 20261209-194152: LENOVO Yoga Pro 9 16IMH9: NVIDIA GeForce RTX 4070 Laptop GPU 8.0 GB; Intel(R) Core(TM) Ultra 9 185H; 62.4 GB RAM; Ollama 0.40.21, context 65536
 - run 20261209-200259: LENOVO Yoga Pro 9 16IMH9: NVIDIA GeForce RTX 4070 Laptop GPU 8.0 GB; Intel(R) Core(TM) Ultra 9 185H; 62.4 GB RAM; Ollama 0.40.21, context 65536
 - run 20261209-203544: LENOVO Yoga Pro 9 16IMH9: NVIDIA GeForce RTX 4070 Laptop GPU 8.0 GB; Intel(R) Core(TM) Ultra 9 185H; 62.4 GB RAM; Ollama 0.40.21, context 65536
+- run 20261209-215759: LENOVO Yoga Pro 9 16IMH9: NVIDIA GeForce RTX 4070 Laptop GPU 8.0 GB; Intel(R) Core(TM) Ultra 9 185H; 62.4 GB RAM; Ollama 0.40.21, context 65536
