@@ -110,12 +110,13 @@ def run_task(ctx, task: Path, retries: int = 2) -> dict:
     ws = root / "workspace"
     _copy_project(PROJECT, ws)
     text = HEADER + "\n# Task\n\n" + (task / "task.md").read_text().strip() + "\n"
-    prompt, used = text, 0
+    prompt, used, error_attempts = text, 0, 0
     for attempt in range(1, retries + 2):
         run = ctx.run_agent(prompt, workspace=str(ws.relative_to(ctx.out_dir)), log_dir=root / f"a{attempt}")
         checks, errors = grade(task, ws, ctx.out_dir / "grading" / f"{name}-a{attempt}")
         total = max(len(checks), _expected(task) or 0)
         passed = sum(c["passed"] for c in checks)
+        error_attempts += bool(errors)
         ctx.log(f"{name} attempt {attempt}: {passed}/{total} checks" + (f", {len(errors)} compile errors" if errors else "")
                 + (" (agent timed out)" if run.exit_code == 124 else ""))
         if passed == total or attempt == retries + 1:
@@ -130,7 +131,8 @@ def run_task(ctx, task: Path, retries: int = 2) -> dict:
     ok = passed == total
     ctx.log(f"{name}: score {score} ({passed}/{total} checks, retries {used})")
     return {"task": name, "score": score, "passed": ok, "first_try": ok and used == 0, "retries": used,
-            "checks_passed": passed, "checks_total": total, "checks": checks, "compile_errors": errors[:20]}
+            "checks_passed": passed, "checks_total": total, "checks": checks, "compile_errors": errors[:20],
+            "compile_error_attempts": error_attempts, "attempts": attempt}
 
 
 def run(ctx) -> dict:
@@ -149,7 +151,8 @@ def run(ctx) -> dict:
         "pass_rate": round(100 * sum(r["passed"] for r in rows) / n, 1),
         "first_try_rate": round(100 * sum(r["first_try"] for r in rows) / n, 1),
         "details": {"checks": f"{sum(r['checks_passed'] for r in rows)}/{sum(r['checks_total'] for r in rows)}",
-                    "compile_error_attempts": sum(bool(r["compile_errors"]) for r in rows)},
+                    "compile_error_attempts": f"{sum(r['compile_error_attempts'] for r in rows)} of "
+                                              f"{sum(r['attempts'] for r in rows)}"},
         "tasks": rows,
     }
 

@@ -81,28 +81,36 @@ def _env_file() -> Path:
     return path
 
 
+CLIENT = "/opt/unity/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client"
+
+
 def activated() -> bool:
-    r = _docker([], "ls /root/.local/share/unity3d/Unity/Unity_lic.ulf /root/.config/unity3d/Unity/licenses/* 2>/dev/null | head -1",
-                timeout_s=120)
-    return bool(r.stdout.strip())
+    """True when the stored license lets the editor run headless (batch mode). A Personal seat
+    is an entitlement, not a Unity_lic.ulf file, so ask the licensing client rather than look
+    for files: a stray file in licenses/ does not mean the editor will start."""
+    r = _docker([], f"{CLIENT} --showEntitlements 2>&1", timeout_s=300)
+    return "com.unity.editor.headless" in r.stdout
 
 
 def activate() -> tuple[bool, str]:
+    """Activates a seat the way GameCI does for a Personal license: the licensing client takes
+    any seat the account has (Personal if none), and stores the entitlement in the volume.
+    The editor's own -username/-password route returns a license without headless mode."""
     env = _env_file()
     try:
-        r = _docker([], 'unity-editor -batchmode -nographics -quit -logFile - '
-                        '-username "$UNITY_EMAIL" -password "$UNITY_PASSWORD"', env_file=env, timeout_s=900)
+        r = _docker([], f'{CLIENT} --activate-all --include-personal '
+                        '--username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"', env_file=env, timeout_s=900)
     finally:
         env.unlink(missing_ok=True)
-    log = r.stdout + r.stderr
-    return activated(), log[-3000:]
+    return activated(), (r.stdout + r.stderr)[-3000:]
 
 
 def release() -> tuple[bool, str]:
+    """Gives the seat back to the Unity account."""
     env = _env_file()
     try:
-        r = _docker([], 'unity-editor -batchmode -nographics -quit -logFile - -returnlicense '
-                        '-username "$UNITY_EMAIL" -password "$UNITY_PASSWORD"', env_file=env, timeout_s=600)
+        r = _docker([], f'{CLIENT} --deactivate-all --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"',
+                    env_file=env, timeout_s=600)
     finally:
         env.unlink(missing_ok=True)
     return r.returncode == 0, (r.stdout + r.stderr)[-2000:]

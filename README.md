@@ -117,7 +117,9 @@ UNITY_PASSWORD=your-password
 ```
 
 Then run `./bench setup` (or `./bench unity-activate`). It pulls the Unity image (several GB) and
-activates the license once. The license is kept in two Docker volumes, and every Unity container
+activates the license once, through Unity's licensing client the way GameCI does (the editor's
+own login gives a license that can't run in batch mode). The account must not use two-factor
+sign-in, since there is no one to type the code. The license is kept in two Docker volumes, and every Unity container
 gets the same hostname, MAC address and machine id, so Unity sees the same machine every time and
 no new activation is used. A Personal license allows 2 machines at once, and this counts as one.
 Run `./bench unity-release` to give the seat back when you stop using this machine. The first Unity
