@@ -82,7 +82,8 @@ export OLLAMA_URL=http://127.0.0.1:11435      # it listens on 11435; use this in
 ./bench setup
 ```
 
-This pulls the models in `bench.toml` that are missing, builds the agent image, and runs the checks.
+This pulls the models in `bench.toml` that are missing, builds the agent, C# grader and tools images,
+sets up Unity if you gave it a login (see [Unity](#unity-optional)), and runs the checks.
 The first time takes a while (model downloads). It ends with a list like this:
 
 ```
@@ -92,7 +93,10 @@ The first time takes a while (model downloads). It ends with a list like this:
 [  ok  ] Disk         759 GB free
 [  ok  ] Ollama       0.40.21 at http://127.0.0.1:11434
 [  ok  ] Models       2 ready: qwen4:35b-a3b, qwen3.6:35b
-[  ok  ] Agent image  model-bench-agent:1.66.0
+[  ok  ] Agent image  model-bench-agent:1.66.0-2
+[  ok  ] C# grader    model-bench-dotnet:8.0.404
+[  ok  ] Tools image  model-bench-tools:1
+[ warn ] Unity        no Unity login in .env (UNITY_EMAIL, UNITY_PASSWORD): the Unity benchmark is skipped
 [  ok  ] Context      65536 tokens (tested with qwen4:35b-a3b)
 
 Ready.
@@ -100,6 +104,26 @@ Ready.
 
 Fix any `FAIL` line before running; `warn` lines are allowed but worth reading.
 Run `./bench doctor` at any time to check again (`--quick` skips loading a model).
+
+#### Unity (optional)
+
+The `tools-unity` benchmark runs Unity 6000.3.29f1 in the GameCI container (`unityci/editor`), so you
+don't need Unity installed, but you need a Unity account (a free Personal license works). Put the
+login in a file `.env` in the repo folder. It is git-ignored, so it is never committed:
+
+```
+UNITY_EMAIL=you@example.com
+UNITY_PASSWORD=your-password
+```
+
+Then run `./bench setup` (or `./bench unity-activate`). It pulls the Unity image (several GB) and
+activates the license once. The license is kept in two Docker volumes, and every Unity container
+gets the same hostname, MAC address and machine id, so Unity sees the same machine every time and
+no new activation is used. A Personal license allows 2 machines at once, and this counts as one.
+Run `./bench unity-release` to give the seat back when you stop using this machine. The first Unity
+run imports the project once (5–10 min) and caches it in `.cache/unity/`.
+
+Without a login the Unity benchmark is marked *skipped* in the report, not 0, and everything else runs.
 
 ### 5. Run
 
@@ -128,8 +152,9 @@ When it's done you get:
 
 | Command | What it does |
 |---|---|
-| `./bench doctor [--quick]` | Checks Python, Docker, GPU, disk, Ollama (reachable, version, context length), models, agent image |
-| `./bench setup [--rebuild]` | Pulls missing models, builds the agent and C# grader images (`--rebuild` forces it), then runs doctor |
+| `./bench doctor [--quick]` | Checks Python, Docker, GPU, disk, Ollama (reachable, version, context length), models, images, Unity |
+| `./bench setup [--rebuild]` | Pulls missing models, builds the agent, C# grader and tools images (`--rebuild` forces it), sets up Unity if `.env` has a login, then runs doctor |
+| `./bench unity-activate` / `unity-release` | Activates the Unity license from `.env` once / gives the seat back |
 | `./bench run [-m MODEL ...] [-b BENCH ...] [--repeats N]` | Runs benchmarks and builds the reports |
 | `./bench run --resume` | Continues the last run, skipping finished repeats |
 | `./bench validate [-b BENCH ...]` | Checks each benchmark's own reference data (reference solutions pass, wrong ones fail); needs no model |
@@ -174,6 +199,12 @@ below that many points, after at least 5 repeats).
 | `instructions` | Doing exactly what it's told: rule prompts, spec reading, detail-heavy code, agent limits | Parts A–D, weighted; see below |
 | `systems-easy` | The agent builds a new multi-file system from a spec in an empty C# project (shop + inventory, achievements) | Hidden tests 85% + own tests 15%; see below |
 | `systems-hard` | The agent adds a feature to an existing 2,000-line game over 4 sessions (save versioning, seeded tower generator) | Hidden + existing tests 85%, own tests 15%; see below |
+| `bugs-find` | Code review: finds the bugs in 10 C# game files (7 with 12 planted bugs, 3 clean), answering in JSON | F1 of bugs found vs false alarms; see below |
+| `bugs-fix-easy` | The agent fixes 3 bugs in the game from a failing test, with a regression test | Fixed, nothing broke, real regression test, focused fix; see below |
+| `bugs-fix-hard` | The same from a player's bug report only, with the cause away from the symptom | As easy; see below |
+| `tools-git` | The agent does 5 Git jobs in throwaway repos | Share of checks passed on the end state; see below |
+| `tools-sqlite` | The agent does 4 jobs on a 56,000-row SQLite game database | As Git; see below |
+| `tools-unity` | The agent does 4 Unity jobs; Unity checks them in batch mode (needs a Unity login) | As Git; see below |
 
 **Small functions (`functions-easy`, `functions-hard`).** Each task is a description plus the exact
 class and method signatures. The model answers in one reply, with no agent, and its code is compiled
@@ -215,6 +246,55 @@ own, so one missing method doesn't sink the rest. The results also list the requ
 failed, the pass rate per subtask and any files changed outside `src/` and `tests/`. `./bench validate`
 checks that the codebase passes its own tests, the starting code fails the hidden tests, and the
 reference solution passes them all with full marks for its own tests.
+
+**Bugs (`bugs-find`, `bugs-fix-easy`, `bugs-fix-hard`).** Suggested weights when combined: find 40%,
+fix easy 25%, fix hard 35%.
+
+*Finding* is a direct call, one file at a time with line numbers. The 10 files (77–163 lines) are
+game code: inventory, buffs, damage, health bar, cloud save, quests, combos, and three Unity scripts.
+Bug types: off-by-one, missing null check, wrong comparison, integer division, changing a list inside
+`foreach`, float `==`, an event never unsubscribed, a missing `await`, and Unity physics in `Update`,
+`GetComponent` every frame, `Destroy(this)` instead of the GameObject, a coroutine started twice.
+The clean files contain the same patterns written correctly. A reported line within 2 lines of a
+planted bug finds it; the type is recorded but not required. Score = F1 (precision and recall
+together), so reporting every line doesn't pay. The results list found/missed per bug type and the
+false-alarm rate. `./bench validate` checks every plain C# bug with a test that fails while that bug
+alone is present and passes once it's fixed, checks the clean files pass their tests, and compiles
+the Unity scripts against small UnityEngine stubs.
+
+*Fixing* plants one bug per task in the systems-hard codebase. The agent must find the cause, add a
+regression test as a new file and fix the code; it can't run anything, and gets the results back
+for up to 2 retries (hard tasks only learn how many hidden checks still fail, not their names).
+
+| | Easy | Hard |
+|---|---|---|
+| The agent gets | A failing test and its output | A player's bug report: symptoms, sometimes a wrong guess at the cause |
+| Bugs | Used-up items stay in the bag as "x0"; `look` lists dead enemies; layout errors give the wrong line number | Saved gems are replaced instead of added (report blames the save file); mistyped commands use turns (report blames scoring); bomb kills never pay out (`Hp < 0` while damage stops at 0) |
+
+Score per task: hidden share × (50 fixed + 20 existing tests still pass + 10 focused fix) + 20 for a
+real regression test, minus 10% per retry (at most half off). *Real* means it builds, fails on the
+buggy code and passes on the fixed code. *Focused* means at most 2 × the reference fix's lines + 4
+changed. Changing an existing test file scores 0. `./bench validate` checks that each planted bug
+slips past all 55 existing tests, fails the hidden tests, and that the original code plus a
+reference regression test scores 100.
+
+**Tools (`tools-git`, `tools-sqlite`, `tools-unity`).** Whether the agent gets real work done through
+a tool: its commands and file formats, checking its own results, recovering from errors. Only the end
+state is checked, not how the agent got there. Score per task: the share of checks passed, minus 10%
+per retry (at most half off); failed checks go back to the agent for up to 2 retries. The reports
+also show tool calls, broken tool calls and *repeated* tool calls (the same tool with the same
+arguments within 3 replies, a sign of being stuck).
+
+| Tool | Tasks | Where it runs |
+|---|---|---|
+| Git | Branch and commit with an exact message; find the commit that broke a test among 30 (e.g. `git bisect`); merge two branches that changed the same function and combine both (hidden tests); revert an old commit on a shared branch without rewriting history; split mixed uncommitted changes, including two hunks of one file, into two commits | Throwaway repos built by a script with fixed authors and dates (identical hashes every time), no remote. Your repos and git identity are never used. |
+| SQLite | Answer 5 questions as exact CSV files; add a `seasons` table with a foreign key, fill it from run dates and index it; clean duplicates, negative heights and impossible times by given rules; add the index a slow query needs (`EXPLAIN QUERY PLAN`) | A telemetry database built from a fixed seed (600 players, 6,000 sessions, about 30,000 runs). Checks compare against an untouched copy the agent never sees. |
+| Unity | An editor script that builds a scene (camera, 2D physics objects, Build Settings); a ScriptableObject table and a prefab that uses it; a uGUI menu with a layout group; a `Health` component with EditMode tests | Unity 6000.3 in the GameCI container: it runs the agent's editor method and a hidden checker, or the Unity test runner with hidden tests. Compile errors go back to the agent. |
+
+The Git and SQLite starting points are built, and checked, in a small pinned tools container
+(`tools/`: Python 3.12, git, sqlite3), so a machine needs only Docker. The agent's container has git
+and sqlite3 too. `./bench validate` checks that the untouched start fails each task, a reference
+solution passes every check, and two setups of a task are identical.
 
 ## Measurements
 

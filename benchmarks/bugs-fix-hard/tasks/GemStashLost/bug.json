@@ -1,0 +1,7 @@
+[
+ {
+  "file": "src/GameSession.cs",
+  "old": "Profile.SetStash(ItemType.Gem, Profile.Stash(ItemType.Gem) + gems);",
+  "new": "Profile.SetStash(ItemType.Gem, gems);"
+ }
+]

@@ -1,0 +1,7 @@
+[
+ {
+  "file": "src/Run/Renderer.cs",
+  "old": "var enemies = floor.AliveEnemies.Select(",
+  "new": "var enemies = floor.Enemies.Select("
+ }
+]

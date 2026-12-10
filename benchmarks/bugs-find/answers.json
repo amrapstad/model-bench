@@ -1,0 +1,66 @@
+{
+  "_note": "Planted bugs. Never shown to the model. A bug's lines are the lines containing its snippets; a reported line within 2 of any of them finds it. fix is applied (old -> new, each old must occur once) to make the fixed file; tests name the tests in tests/ that must fail while this bug is present.",
+  "types": {
+    "off-by-one": "a loop bound or index that is one too far or one short",
+    "null-check": "a value that can be null is used without checking",
+    "wrong-operator": "the wrong operator or comparison (< vs <=, && vs ||, + vs -)",
+    "integer-division": "integer division where a fractional result was meant",
+    "modify-while-iterating": "a collection is changed while being looped over with foreach",
+    "float-equality": "floating-point values compared with == or !=",
+    "event-leak": "an event handler is subscribed but never unsubscribed",
+    "missing-await": "an async call is not awaited",
+    "unity-physics-in-update": "Unity physics (Rigidbody forces) changed in Update instead of FixedUpdate",
+    "unity-getcomponent-per-frame": "GetComponent called every frame instead of cached",
+    "unity-wrong-destroy": "Destroy called on the wrong object (e.g. the component instead of the GameObject)",
+    "unity-coroutine-twice": "the same coroutine started more than once",
+    "other": "any other bug"
+  },
+  "files": {
+    "Inventory.cs": [
+      {"type": "off-by-one", "snippets": ["for (int i = 0; i <= _slots.Length; i++)"],
+       "fix": [{"old": "i <= _slots.Length; i++", "new": "i < _slots.Length; i++"}],
+       "tests": ["FindFreeSlot_FullReturnsMinusOne", "Add_WhenFullReturnsLeftover"]},
+      {"type": "wrong-operator", "snippets": ["if (CountOf(itemId) <= count)"],
+       "fix": [{"old": "if (CountOf(itemId) <= count)", "new": "if (CountOf(itemId) < count)"}],
+       "tests": ["Remove_ExactlyAll"]}
+    ],
+    "BuffSystem.cs": [
+      {"type": "integer-division", "snippets": ["Math.Max(0, RemainingMs / DurationMs)"],
+       "fix": [{"old": "Math.Max(0, RemainingMs / DurationMs)", "new": "Math.Max(0f, (float)RemainingMs / DurationMs)"}],
+       "tests": ["FractionLeft_Partial"]},
+      {"type": "modify-while-iterating", "snippets": ["b.RemainingMs -= elapsedMs;", "_buffs.Remove(b);"],
+       "fix": [{"old": "            foreach (Buff b in _buffs)\n            {\n                b.RemainingMs -= elapsedMs;\n                if (b.Expired)\n                {\n                    _buffs.Remove(b);",
+                "new": "            for (int i = _buffs.Count - 1; i >= 0; i--)\n            {\n                Buff b = _buffs[i];\n                b.RemainingMs -= elapsedMs;\n                if (b.Expired)\n                {\n                    _buffs.RemoveAt(i);"}],
+       "tests": ["Tick_RemovesExpiredBuffs"]}
+    ],
+    "DamageCalculator.cs": [
+      {"type": "null-check", "snippets": ["int weaponDamage = attacker.Weapon.Damage;"],
+       "fix": [{"old": "int weaponDamage = attacker.Weapon.Damage;", "new": "int weaponDamage = attacker.Weapon != null ? attacker.Weapon.Damage : UnarmedDamage;"}],
+       "tests": ["BaseDamage_Unarmed"]},
+      {"type": "float-equality", "snippets": ["if (Value == 1.0f)"],
+       "fix": [{"old": "if (Value == 1.0f)", "new": "if (Value >= 1.0f - 0.001f)"}],
+       "tests": ["Rage_ReadyAfterTenHits"]}
+    ],
+    "HealthBar.cs": [
+      {"type": "event-leak", "snippets": ["_health.Died -= OnDied;", "_health.Changed += OnChanged;"],
+       "fix": [{"old": "            _health.Died -= OnDied;", "new": "            _health.Changed -= OnChanged;\n            _health.Died -= OnDied;"}],
+       "tests": ["Dispose_StopsAllUpdates"]}
+    ],
+    "CloudSave.cs": [
+      {"type": "missing-await", "snippets": ["_store.WriteAsync(pair.Key, pair.Value);"],
+       "fix": [{"old": "_store.WriteAsync(pair.Key, pair.Value);", "new": "await _store.WriteAsync(pair.Key, pair.Value).ConfigureAwait(false);"}],
+       "tests": ["Flush_StoresEverythingBeforeCompleting", "Flush_FailedWriteStaysPending"]}
+    ],
+    "PlayerMovement.cs": [
+      {"type": "unity-physics-in-update", "snippets": ["_body.AddForce(_input * moveForce, ForceMode.Force);"]},
+      {"type": "unity-getcomponent-per-frame", "snippets": ["Animator animator = GetComponent<Animator>();"]}
+    ],
+    "EnemySpawner.cs": [
+      {"type": "unity-coroutine-twice", "snippets": ["private void Start()", "private void OnEnable()"]},
+      {"type": "unity-wrong-destroy", "snippets": ["Destroy(this, corpseSeconds);"]}
+    ],
+    "QuestLog.cs": [],
+    "ComboTracker.cs": [],
+    "CameraFollow.cs": []
+  }
+}

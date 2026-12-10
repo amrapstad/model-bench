@@ -1,0 +1,7 @@
+[
+ {
+  "file": "src/Items/Bag.cs",
+  "old": "            if (have == amount)\n            {\n                _counts.Remove(type);\n            }\n            else\n            {\n                _counts[type] = have - amount;\n            }\n",
+  "new": "            _counts[type] = have - amount;\n"
+ }
+]

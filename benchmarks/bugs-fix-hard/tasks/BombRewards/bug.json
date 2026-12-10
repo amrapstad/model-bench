@@ -1,0 +1,7 @@
+[
+ {
+  "file": "src/Run/RunLoop.cs",
+  "old": "            if (!enemy.IsAlive)\n            {\n                Reward(enemy, events);",
+  "new": "            if (enemy.Hp < 0)\n            {\n                Reward(enemy, events);"
+ }
+]

@@ -1,0 +1,7 @@
+[
+ {
+  "file": "src/World/TowerBuilder.cs",
+  "old": "$\"Line {i + 1}: {e.Message}\"",
+  "new": "$\"Line {floors.Count + 1}: {e.Message}\""
+ }
+]

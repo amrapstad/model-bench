@@ -1,0 +1,1 @@
+Failed Look_ListsOnlyLivingEnemies: Expected: String containing "Enemies: Bat (4/4 HP) " But was: "Floor 1 of 1 Enemies: Slime (0/6 HP), Bat (4/4 HP) Pickups: none You: 29/30 HP, level 1, 1 coins Bag: empty"

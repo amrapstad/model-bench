@@ -1,0 +1,7 @@
+[
+ {
+  "file": "src/Run/RunLoop.cs",
+  "old": "$\"Unknown command '{command.Text}'.\"));\n                    usedTurn = false;",
+  "new": "$\"Unknown command '{command.Text}'.\"));\n                    usedTurn = true;"
+ }
+]
