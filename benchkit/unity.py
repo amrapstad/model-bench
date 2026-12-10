@@ -1,11 +1,14 @@
 """Unity in the GameCI container (unityci/editor), for the tools-unity benchmark.
 
 The Unity login comes from a local, git-ignored `.env` (UNITY_EMAIL, UNITY_PASSWORD), the same pair
-the to-the-top deploy gives GameCI. `./bench unity-activate` activates once; the license is kept in
-two Docker volumes, and every Unity container gets the same hostname, MAC address and machine id, so
-Unity sees the same machine each time and no new activation is used. `./bench unity-release` gives
-the seat back. Without a login the Unity benchmark is skipped, not scored 0.
+the to-the-top deploy gives GameCI. Like a GameCI build, the seat is taken only while a Unity
+benchmark (or its validation) runs and is given back at the end, even when the run fails: see
+`seat()`. All Unity containers share two Docker volumes, a hostname, a MAC address and a machine id,
+so they count as one machine while the seat is held. `./bench unity-activate` checks the login (takes
+the seat and gives it straight back); `./bench unity-release` returns a seat left behind by a run
+that was killed. Without a login the Unity benchmark is skipped, not scored 0.
 """
+import contextlib
 import os
 import re
 import shutil
@@ -117,14 +120,30 @@ def release() -> tuple[bool, str]:
 
 
 def status() -> tuple[bool, str]:
-    """(ready, why not). Ready means login, image and an activated license are all there."""
+    """(ready, why not). Ready means a login and the image; the seat is taken per run (seat())."""
     if not credentials():
         return False, "no Unity login in .env (UNITY_EMAIL, UNITY_PASSWORD): the Unity benchmark is skipped"
     if not image_exists():
         return False, f"{IMAGE} not pulled (./bench setup pulls it; several GB)"
-    if not activated():
-        return False, "Unity license not activated (./bench unity-activate)"
     return True, "ready"
+
+
+@contextlib.contextmanager
+def seat(log=print):
+    """Holds a license seat for the duration of a with-block, then gives it back, as GameCI does
+    around a build. The release runs on errors and Ctrl-C too; only a killed process leaves the
+    seat taken, and `./bench unity-release` returns it."""
+    log("taking a Unity license seat")
+    ok, out = activate()
+    if not ok:
+        release()
+        raise RuntimeError(f"Unity activation failed (check the login in .env): {out[-800:]}")
+    try:
+        yield
+    finally:
+        ok, out = release()
+        log("Unity license seat given back" if ok
+            else f"could not give the Unity seat back, run ./bench unity-release: {out[-300:]}")
 
 
 def run(project: Path, out: Path, args: str, timeout_s: int = 1800) -> tuple[int, str]:

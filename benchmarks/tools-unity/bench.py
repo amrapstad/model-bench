@@ -136,12 +136,13 @@ def run_task(ctx, task: Path, retries: int = 2) -> dict:
 
 
 def run(ctx) -> dict:
-    if not unity.library_cache().exists():
-        ctx.log("importing the Unity project once (cached for later runs)...")
-        ok, log = unity.prime(PROJECT)
-        if not ok:
-            raise RuntimeError(f"Unity could not import the project: {log[-500:]}")
-    rows = [run_task(ctx, t) for t in _task_dirs()]
+    with unity.seat(ctx.log):
+        if not unity.library_cache().exists():
+            ctx.log("importing the Unity project once (cached for later runs)...")
+            ok, log = unity.prime(PROJECT)
+            if not ok:
+                raise RuntimeError(f"Unity could not import the project: {log[-500:]}")
+        rows = [run_task(ctx, t) for t in _task_dirs()]
     n = len(rows)
     return {
         "score": round(sum(r["score"] for r in rows) / n, 1),
@@ -162,6 +163,11 @@ def validate(cfg) -> list[str]:
     ready, why = unity.status()
     if not ready:
         return [f"not checked: {why}"]
+    with unity.seat(lambda m: None):
+        return _validate()
+
+
+def _validate() -> list[str]:
     if not unity.library_cache().exists():
         ok, log = unity.prime(PROJECT)
         if not ok:

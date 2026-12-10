@@ -67,7 +67,7 @@ def check(cfg: Config, context: bool = True) -> list[tuple[str, str, str]]:
         add(OK if tooltask.image_exists() else WARN, "Tools image",
             tooltask.IMAGE + ("" if tooltask.image_exists() else " not built (./bench setup builds it)"))
         ready, why = unity.status()
-        add(OK if ready else WARN, "Unity", "ready (license activated)" if ready else why)
+        add(OK if ready else WARN, "Unity", "ready (a seat is taken only while a Unity benchmark runs)" if ready else why)
 
     if context:
         ready = [m for m in cfg.models if m in installed]

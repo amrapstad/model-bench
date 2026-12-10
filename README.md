@@ -116,14 +116,13 @@ UNITY_EMAIL=you@example.com
 UNITY_PASSWORD=your-password
 ```
 
-Then run `./bench setup` (or `./bench unity-activate`). It pulls the Unity image (several GB) and
-activates the license once, through Unity's licensing client the way GameCI does (the editor's
-own login gives a license that can't run in batch mode). The account must not use two-factor
-sign-in, since there is no one to type the code. The license is kept in two Docker volumes, and every Unity container
-gets the same hostname, MAC address and machine id, so Unity sees the same machine every time and
-no new activation is used. A Personal license allows 2 machines at once, and this counts as one.
-Run `./bench unity-release` to give the seat back when you stop using this machine. The first Unity
-run imports the project once (5–10 min) and caches it in `.cache/unity/`.
+Then run `./bench setup`, which pulls the Unity image (several GB), and `./bench unity-activate`
+to check that the login works. Like a GameCI build, a Unity benchmark takes a license seat only
+while it runs and gives it back at the end, also when the run fails or you press Ctrl-C. It
+activates through Unity's licensing client the way GameCI does (the editor's own login gives a
+license that can't run in batch mode). The account must not use two-factor sign-in, since there is
+no one to type the code. If a run is killed outright, `./bench unity-release` returns the seat.
+The first Unity run imports the project once (5–10 min) and caches it in `.cache/unity/`.
 
 Without a login the Unity benchmark is marked *skipped* in the report, not 0, and everything else runs.
 
@@ -156,7 +155,7 @@ When it's done you get:
 |---|---|
 | `./bench doctor [--quick]` | Checks Python, Docker, GPU, disk, Ollama (reachable, version, context length), models, images, Unity |
 | `./bench setup [--rebuild]` | Pulls missing models, builds the agent, C# grader and tools images (`--rebuild` forces it), sets up Unity if `.env` has a login, then runs doctor |
-| `./bench unity-activate` / `unity-release` | Activates the Unity license from `.env` once / gives the seat back |
+| `./bench unity-activate` / `unity-release` | Checks the Unity login (takes a seat and gives it back) / returns a seat a killed run left taken |
 | `./bench run [-m MODEL ...] [-b BENCH ...] [--repeats N]` | Runs benchmarks and builds the reports |
 | `./bench run --resume` | Continues the last run, skipping finished repeats |
 | `./bench validate [-b BENCH ...]` | Checks each benchmark's own reference data (reference solutions pass, wrong ones fail); needs no model |

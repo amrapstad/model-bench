@@ -50,10 +50,6 @@ def cmd_setup(cfg, args) -> int:
         if not unity.image_exists():
             print(f"Pulling the Unity image {unity.IMAGE} (several GB)...", flush=True)
             unity.pull_image()
-        if not unity.activated():
-            print("Activating the Unity license once (kept in a Docker volume)...", flush=True)
-            ok, log = unity.activate()
-            print("  activated" if ok else f"  activation failed:\n{log[-1500:]}")
     else:
         print("No Unity login in .env: the Unity benchmark will be skipped (README → Unity).")
     print()
@@ -109,8 +105,15 @@ def cmd_unity_activate(cfg, args) -> int:
     if not unity.image_exists():
         unity.pull_image()
     ok, log = unity.activate()
-    print("Unity license activated." if ok else f"Activation failed:\n{log}")
-    return 0 if ok else 1
+    if not ok:
+        print(f"Activation failed:\n{log}")
+        unity.release()
+        return 1
+    ok_back, back = unity.release()
+    print("Unity login works: a seat was activated and given straight back. Unity benchmarks take a "
+          "seat only while they run." if ok_back else
+          f"The login works, but giving the seat back failed; run ./bench unity-release:\n{back}")
+    return 0 if ok_back else 1
 
 
 def cmd_unity_release(cfg, args) -> int:
@@ -149,8 +152,8 @@ def main() -> int:
     v.add_argument("-b", "--benchmarks", nargs="+")
     sub.add_parser("list", help="list benchmarks")
     sub.add_parser("report", help="rebuild results/report.md and missing PDFs")
-    sub.add_parser("unity-activate", help="activate the Unity license from .env once (kept in a Docker volume)")
-    sub.add_parser("unity-release", help="give the Unity license seat back (when you stop using this machine)")
+    sub.add_parser("unity-activate", help="check the Unity login in .env (activates a seat and gives it straight back)")
+    sub.add_parser("unity-release", help="give back a Unity seat left taken by a run that was killed")
     args = p.parse_args()
     cfg = config.load()
     return {"doctor": cmd_doctor, "setup": cmd_setup, "run": cmd_run, "validate": cmd_validate,
