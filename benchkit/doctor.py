@@ -2,7 +2,7 @@
 import shutil
 import sys
 
-from . import agent, csharp, hardware
+from . import agent, csharp, hardware, tooltask, unity
 from .config import ROOT, Config
 from .ollama import Ollama, OllamaError
 
@@ -64,6 +64,10 @@ def check(cfg: Config, context: bool = True) -> list[tuple[str, str, str]]:
     if ok:
         add(OK if csharp.image_exists() else WARN, "C# grader",
             csharp.IMAGE + ("" if csharp.image_exists() else " not built (./bench setup builds it)"))
+        add(OK if tooltask.image_exists() else WARN, "Tools image",
+            tooltask.IMAGE + ("" if tooltask.image_exists() else " not built (./bench setup builds it)"))
+        ready, why = unity.status()
+        add(OK if ready else WARN, "Unity", "ready (license activated)" if ready else why)
 
     if context:
         ready = [m for m in cfg.models if m in installed]

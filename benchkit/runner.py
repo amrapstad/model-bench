@@ -228,6 +228,14 @@ def _execute(cfg: Config, run_dir: Path) -> Path:
                 module = available[name]
                 bench_dir = run_dir / model_dir(model) / name
                 results = []
+                ready, why = module.available(cfg) if hasattr(module, "available") else (True, "")
+                if not ready:                         # e.g. Unity without a login: skipped, not 0
+                    print(f"{datetime.now():%H:%M:%S} [{model}] {module.NAME}: skipped ({why})", flush=True)
+                    bench_dir.mkdir(parents=True, exist_ok=True)
+                    (bench_dir / "skipped.json").write_text(json.dumps(
+                        {"model": model, "benchmark": name, "title": module.NAME, "run_id": info["run_id"], "reason": why}))
+                    total -= count
+                    continue
                 for repeat in range(1, count + 1):
                     out_dir = bench_dir / f"r{repeat:03d}"
                     if (out_dir / "result.json").exists():

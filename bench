@@ -14,7 +14,7 @@ import argparse
 import json
 import sys
 
-from benchkit import agent, config, csharp, doctor, report, runner
+from benchkit import agent, config, csharp, doctor, report, runner, tooltask, unity
 from benchkit.ollama import Ollama, OllamaError
 
 
@@ -43,6 +43,19 @@ def cmd_setup(cfg, args) -> int:
     if not csharp.image_exists() or args.rebuild:
         print(f"Building the C# grader image {csharp.IMAGE}...", flush=True)
         csharp.build_image()
+    if not tooltask.image_exists() or args.rebuild:
+        print(f"Building the tools image {tooltask.IMAGE}...", flush=True)
+        tooltask.build_image()
+    if unity.credentials():
+        if not unity.image_exists():
+            print(f"Pulling the Unity image {unity.IMAGE} (several GB)...", flush=True)
+            unity.pull_image()
+        if not unity.activated():
+            print("Activating the Unity license once (kept in a Docker volume)...", flush=True)
+            ok, log = unity.activate()
+            print("  activated" if ok else f"  activation failed:\n{log[-1500:]}")
+    else:
+        print("No Unity login in .env: the Unity benchmark will be skipped (README → Unity).")
     print()
     return cmd_doctor(cfg, args)
 
@@ -89,6 +102,23 @@ def cmd_validate(cfg, args) -> int:
     return 1 if problems else 0
 
 
+def cmd_unity_activate(cfg, args) -> int:
+    if not unity.credentials():
+        print("Put UNITY_EMAIL and UNITY_PASSWORD in .env first (it is git-ignored).")
+        return 1
+    if not unity.image_exists():
+        unity.pull_image()
+    ok, log = unity.activate()
+    print("Unity license activated." if ok else f"Activation failed:\n{log}")
+    return 0 if ok else 1
+
+
+def cmd_unity_release(cfg, args) -> int:
+    ok, log = unity.release()
+    print("Unity license returned." if ok else f"Returning the license failed:\n{log}")
+    return 0 if ok else 1
+
+
 def cmd_list(cfg, args) -> int:
     for name, module in runner.discover().items():
         print(f"{name:<16} {module.NAME}: {module.DESCRIPTION}")
@@ -107,7 +137,7 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("doctor", help="check this machine")
     d.add_argument("--quick", action="store_true", help="skip the context check (doesn't load a model)")
-    s = sub.add_parser("setup", help="pull models, build the agent image, then check")
+    s = sub.add_parser("setup", help="pull models, build the images, activate Unity if .env has a login, then check")
     s.add_argument("--rebuild", action="store_true", help="rebuild the agent image")
     s.add_argument("--quick", action="store_true", help="skip the context check")
     r = sub.add_parser("run", help="run benchmarks")
@@ -119,10 +149,13 @@ def main() -> int:
     v.add_argument("-b", "--benchmarks", nargs="+")
     sub.add_parser("list", help="list benchmarks")
     sub.add_parser("report", help="rebuild results/report.md and missing PDFs")
+    sub.add_parser("unity-activate", help="activate the Unity license from .env once (kept in a Docker volume)")
+    sub.add_parser("unity-release", help="give the Unity license seat back (when you stop using this machine)")
     args = p.parse_args()
     cfg = config.load()
     return {"doctor": cmd_doctor, "setup": cmd_setup, "run": cmd_run, "validate": cmd_validate,
-            "list": cmd_list, "report": cmd_report}[args.cmd](cfg, args)
+            "list": cmd_list, "report": cmd_report, "unity-activate": cmd_unity_activate,
+            "unity-release": cmd_unity_release}[args.cmd](cfg, args)
 
 
 if __name__ == "__main__":

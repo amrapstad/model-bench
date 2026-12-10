@@ -58,6 +58,13 @@ def build() -> str:
         for m in models:
             lines.append(f"| **{m}** | " + " | ".join(
                 _score(newest[(m, b)]) if (m, b) in newest else "–" for b in benches) + " |")
+        skipped = {}
+        for path in sorted(RUNS.glob("*/*/*/skipped.json")):
+            k = json.loads(path.read_text())
+            if (k["model"], k["benchmark"]) not in newest:
+                skipped[k["benchmark"]] = k
+        if skipped:
+            lines += [""] + [f"_Skipped: {k['title']} ({k['reason']})._" for k in skipped.values()]
         lines += ["", "## Measurements", "", "Averages over the repeats of each benchmark.", ""]
         for b in benches:
             lines += [f"### {title[b]}", "",
@@ -110,7 +117,9 @@ def _measure_rows(r: dict) -> list[list[str]]:
          f"{_stat(c['first_token_s'], 'avg', ' s')} avg, {_stat(c['first_token_s'], 'max', ' s')} max"],
         ["Context", f"max {_fmt(ctx['max'])} of {ctx['limit']} tokens, avg {_fmt(ctx['avg'])}, "
          f"+{_fmt(ctx['growth_per_call'])} per call; possibly cut off: {ctx['cutoff_warnings']}"],
-        ["Model calls", f"{c['calls']} calls, {c['tool_calls']} tool calls, {c['tokens_written']} tokens written"],
+        ["Model calls", f"{c['calls']} calls, {c['tool_calls']} tool calls"
+         + (f" ({c['repeated_tool_calls']} repeated)" if c.get("repeated_tool_calls") else "")
+         + f", {c['tokens_written']} tokens written"],
         ["Problems", f"{pr['errors']} errors, {pr['empty_replies']} empty, {pr['bad_tool_calls']} bad tool "
          f"calls, {pr['hit_token_limit']} hit the token limit"],
         ["Thinking", f"{_fmt(th['total_s'])} s in all ({_stat(th['per_call_s'], 'avg', ' s')} per call), "

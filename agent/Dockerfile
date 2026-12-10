@@ -3,7 +3,7 @@
 FROM python:3.12-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ripgrep ca-certificates \
+ && apt-get install -y --no-install-recommends git ripgrep sqlite3 ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 # Pinned so every machine runs the same agent. Bump both together, and the image tag in bench.toml.

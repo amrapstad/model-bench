@@ -34,6 +34,6 @@ busy_cpu_percent = 20
 
 [agent]
 # The OpenHands agent container (built from agent/ by `./bench setup`).
-image = "model-bench-agent:1.66.0"
+image = "model-bench-agent:1.66.0-2"
 # Minutes one agent task may take before it is stopped.
 timeout_min = 30

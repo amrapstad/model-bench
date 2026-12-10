@@ -4,6 +4,7 @@ It passes every request through, but asks Ollama to stream chat replies so it ca
 thinking and answering, and reads Ollama's exact timings from the last piece. The agent gets the
 reply in the form it asked for (streamed or whole), so it behaves exactly as without the proxy.
 """
+import hashlib
 import http.client
 import json
 import threading
@@ -132,6 +133,9 @@ class _Handler(BaseHTTPRequestHandler):
             think_chars=sum(map(len, reasoning)), finish_reason=finish_reason,
             empty=not content and not tool_calls,
             bad_tool_args=sum(1 for c in tool_calls if not _valid_json(c["function"]["arguments"])),
+            # short fingerprints of each call (tool + arguments), to spot an agent repeating itself
+            tool_sigs=[hashlib.sha1((c["function"]["name"] + c["function"]["arguments"]).encode()).hexdigest()[:10]
+                       for c in tool_calls],
         )
         if client_stream:
             return

@@ -57,7 +57,19 @@ def calls_summary(calls: list[dict], context_limit: int) -> dict:
             "hit_token_limit": sum(1 for c in ok if c.get("finish_reason") == "length"),
         },
         "tool_calls": sum(c.get("tool_calls") or 0 for c in ok),
+        "repeated_tool_calls": _repeats(ok),
     }
+
+
+def _repeats(calls: list[dict], window: int = 3) -> int:
+    """Tool calls identical (same tool and arguments) to one in the previous `window` replies: an
+    agent that is stuck tends to run the same command again and again."""
+    recent, count = [], 0
+    for c in calls:
+        sigs = c.get("tool_sigs") or []
+        count += sum(1 for s in sigs if any(s in r for r in recent))
+        recent = (recent + [set(sigs)])[-window:]
+    return count
 
 
 def system_summary(samples: list[dict]) -> dict:
