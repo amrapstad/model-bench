@@ -1,0 +1,2 @@
+title = "Shop and inventory"
+classes = ["ItemDef", "Catalog", "Wallet", "Inventory", "Shop", "ShopSave"]

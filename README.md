@@ -172,6 +172,8 @@ below that many points, after at least 5 repeats).
 | `functions-easy` | 6 small C# functions with one clear rule set each (time formatting, scoring, name cleanup, angle wrapping, streak counting, settings parsing) | Hidden NUnit tests; see below |
 | `functions-hard` | 6 C# functions or classes with interacting rules and edge cases (cheapest path, calculator, booking merge, LRU cache, cooldown scheduler, text wrap) | Hidden NUnit tests; see below |
 | `instructions` | Doing exactly what it's told: rule prompts, spec reading, detail-heavy code, agent limits | Parts A–D, weighted; see below |
+| `systems-easy` | The agent builds a new multi-file system from a spec in an empty C# project (shop + inventory, achievements) | Hidden tests 85% + own tests 15%; see below |
+| `systems-hard` | The agent adds a feature to an existing 2,000-line game over 4 sessions (save versioning, seeded tower generator) | Hidden + existing tests 85%, own tests 15%; see below |
 
 **Small functions (`functions-easy`, `functions-hard`).** Each task is a description plus the exact
 class and method signatures. The model answers in one reply, with no agent, and its code is compiled
@@ -191,6 +193,28 @@ drift and don't favour models that write like the judge.
 | B | 30% | 6 game specs with numbered sentences: classify 10 statements each as required / forbidden / not mentioned (with near misses like "exactly 25 kg" vs "more than 25 kg"), find the 1–3 planted contradictions or gaps by sentence number, and pick the clarifying questions worth asking | Per spec: 50% statements, 30% problems found (false alarms subtract), 20% questions (overlap with the right set) |
 | C | 25% | 4 C# tasks where the difficulty is in the wording: input in centimeters, banker's rounding, the order rules apply in, an exception buried mid-paragraph | Like the small functions: hidden tests, each named after one requirement, 2 repair rounds |
 | D | 15% | 3 easy agent jobs with limits: change only one file, create a file at an exact path with doc comments, write notes in an exact format, don't touch the tests | 40% job done (hidden tests) + 60% limits kept (workspace compared before and after), −10% per retry |
+
+**Large systems (`systems-easy`, `systems-hard`).** The OpenHands agent writes the code with its
+file and terminal tools, but it can't compile or run tests (no .NET in its container), the same as
+an agent in a game pipeline that can't run the engine. After each session the benchmark builds the
+code in the C# grader and runs hidden tests; on failure the agent gets the errors back, up to 2 retries.
+
+| | Easy | Hard |
+|---|---|---|
+| Start | An empty `Game.Core` + `Game.Tests` project | `benchmarks/systems-hard/codebase/`: a text tower-climbing game, about 2,000 lines in 35 files, with 55 passing tests |
+| Job | Build a system of 5–8 files from one spec, in one session | Add a feature split into 4 subtasks, each a fresh session (like issues in a pipeline) |
+| Tasks | Shop and inventory (stacking slots, buy and sell rules, refunds, saving); achievements (conditions, unlock events, save/restore) | Save versioning (strict parsing with line numbers, v1 → v2 → v3 migration, checksum, backups); tower generator (difficulty rules, deterministic seeded floors, pickups, hooked into runs and scoring) |
+| Hidden tests | 32 and 28 | 58 and 35, split by subtask; after subtask *k* the tests of subtasks 1..*k* run |
+
+Each task gives a fixed public API (the names the hidden tests call). Score per task: 85% the share
+of hidden tests passing at the end (hard: times the share of the codebase's own tests still
+passing, run from untouched copies), 15% the agent's own tests (they must mention every listed
+class and pass), minus 10% per retry (at most half off). Changing or deleting an existing test file
+scores 0. If the hidden tests don't compile against the code, each hidden test file is graded on its
+own, so one missing method doesn't sink the rest. The results also list the requirement areas that
+failed, the pass rate per subtask and any files changed outside `src/` and `tests/`. `./bench validate`
+checks that the codebase passes its own tests, the starting code fails the hidden tests, and the
+reference solution passes them all with full marks for its own tests.
 
 ## Measurements
 

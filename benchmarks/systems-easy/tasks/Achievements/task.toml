@@ -1,0 +1,2 @@
+title = "Achievements"
+classes = ["Achievement", "HeightCondition", "StreakCondition", "ItemsCondition", "AllOfCondition", "AchievementTracker"]
